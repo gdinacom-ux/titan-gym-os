@@ -1,0 +1,1471 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertTriangle,
+  CreditCard,
+  Download,
+  Dumbbell,
+  Eye,
+  LayoutDashboard,
+  MessageSquare,
+  Palette,
+  Pencil,
+  Plus,
+  Search,
+  Shield,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { BrandHeader } from '../components/BrandHeader';
+import { ChatPanel } from '../components/ChatPanel';
+import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
+import { PasswordRequirements } from '../components/PasswordRequirements';
+import { PerformanceChart } from '../components/PerformanceChart';
+import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
+import { validateStrongPassword } from '../lib/passwordPolicy';
+import { uploadImageFile } from '../lib/uploadImage';
+import { useTitanStore } from '../store/useTitanStore';
+import type { AuditLog, Exercise, MembershipPlan, Program, Role, Tenant, User } from '../types/titan';
+
+type AdminSection = 'dashboard' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
+
+interface DashboardPayload {
+  kpis: {
+    activeAthletes: number;
+    weeklyAdherencePct: number;
+    completedSessions: number;
+    monthlyRevenueUsd: number;
+  };
+  inactiveAthletes: User[];
+  overdueAthletes: User[];
+  retentionSeries: Array<{ month: string; retencion: number; adherencia: number }>;
+}
+
+export const GymAdminDashboard: React.FC = () => {
+  const navigate = useNavigate();
+  const user = useTitanStore((s) => s.user);
+  const tenant = useTitanStore((s) => s.tenant);
+  const setTenant = useTitanStore((s) => s.setTenant);
+  const apiFetch = useTitanStore((s) => s.apiFetch);
+  const startImpersonation = useTitanStore((s) => s.startImpersonation);
+
+  const isStaff = user?.role === 'staff';
+  const [section, setSection] = useState<AdminSection>(isStaff ? 'athletes' : 'dashboard');
+  const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
+  const [usersList, setUsersList] = useState<User[]>([]);
+  const [membershipPlans, setMembershipPlans] = useState<MembershipPlan[]>([]);
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  // Athletes & Staff filtering / editing
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'athlete' | 'trainer' | 'staff'>('all');
+  const [userSearch, setUserSearch] = useState('');
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserEmail, setEditUserEmail] = useState('');
+  const [editUserRole, setEditUserRole] = useState<'athlete' | 'trainer' | 'staff'>('athlete');
+  const [editUserCoachId, setEditUserCoachId] = useState('');
+  const [editUserPlanId, setEditUserPlanId] = useState('');
+  const [editUserProgramId, setEditUserProgramId] = useState('');
+  const [editUserStatus, setEditUserStatus] = useState<'active' | 'overdue' | 'paused'>('active');
+  const [editUserGoal, setEditUserGoal] = useState('');
+  const [editUserInjuries, setEditUserInjuries] = useState('');
+  const [editUserWeight, setEditUserWeight] = useState(75);
+  const [editUserActive, setEditUserActive] = useState(true);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+
+  // Create user form
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<'athlete' | 'trainer' | 'staff'>('athlete');
+  const [newCoachId, setNewCoachId] = useState('');
+  const [newPlanId, setNewPlanId] = useState('');
+  const [newProgramId, setNewProgramId] = useState('');
+
+  // Membership plans CRUD state
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [mPlanName, setMPlanName] = useState('');
+  const [mPlanPrice, setMPlanPrice] = useState(99);
+  const [mPlanCurrency, setMPlanCurrency] = useState<'USD' | 'EUR' | 'COP' | 'MXN'>(tenant?.currency || 'USD');
+  const [mPlanCycle, setMPlanCycle] = useState<'mensual' | 'trimestral' | 'anual' | 'paquete'>('mensual');
+  const [mPlanSessions, setMPlanSessions] = useState(4);
+  const [mPlanDesc, setMPlanDesc] = useState('');
+  const [mPlanBenefitsText, setMPlanBenefitsText] = useState('');
+  const [mPlanActive, setMPlanActive] = useState(true);
+  const [confirmDeletePlanId, setConfirmDeletePlanId] = useState<string | null>(null);
+
+  // Branding & Settings editor state
+  const [brandName, setBrandName] = useState(tenant?.brandName || '');
+  const [shortName, setShortName] = useState(tenant?.shortName || '');
+  const [logoUrl, setLogoUrl] = useState(tenant?.logoUrl || '');
+  const [primaryColor, setPrimaryColor] = useState(tenant?.palette.primary || '#F59E0B');
+  const [accentColor, setAccentColor] = useState(tenant?.palette.accent || '#FDE047');
+  const [typography, setTypography] = useState<Tenant['typography']>(tenant?.typography || 'Barlow Condensed');
+  const [customDomain, setCustomDomain] = useState(tenant?.customDomain || '');
+  const [phone, setPhone] = useState(tenant?.phone || '');
+  const [contactEmail, setContactEmail] = useState(tenant?.contactEmail || '');
+  const [address, setAddress] = useState(tenant?.address || '');
+  const [currency, setCurrency] = useState<Tenant['currency']>(tenant?.currency || 'USD');
+  const [timezone, setTimezone] = useState(tenant?.timezone || 'America/Bogota');
+  const [complianceRegion, setComplianceRegion] = useState<Tenant['config']['complianceRegion']>(
+    tenant?.config.complianceRegion || 'GDPR',
+  );
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(tenant?.config.leaderboardOptIn ?? true);
+  const [autoDeloadRpe, setAutoDeloadRpe] = useState(tenant?.config.autoDeloadRpe ?? true);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadAll = useCallback(async () => {
+    const [dashRes, uRes, mpRes] = await Promise.all([
+      apiFetch<DashboardPayload>('/api/admin/dashboard'),
+      apiFetch<{ users: User[] }>('/api/users'),
+      apiFetch<{ plans: MembershipPlan[] }>('/api/membership-plans'),
+    ]);
+    setDashboard(dashRes);
+    setUsersList(uRes.users);
+    setMembershipPlans(mpRes.plans);
+
+    if (!isStaff) {
+      const [pRes, eRes, aRes] = await Promise.all([
+        apiFetch<{ programs: Program[] }>('/api/programs'),
+        apiFetch<{ exercises: Exercise[] }>('/api/exercises'),
+        apiFetch<{ auditLogs: AuditLog[] }>('/api/admin/audit-logs'),
+      ]);
+      setPrograms(pRes.programs);
+      setExercises(eRes.exercises);
+      setAuditLogs(aRes.auditLogs);
+    }
+  }, [apiFetch, isStaff]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const trainers = useMemo(() => usersList.filter((u) => u.role === 'trainer'), [usersList]);
+  const athletes = useMemo(() => usersList.filter((u) => u.role === 'athlete'), [usersList]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return usersList.filter((u) => {
+      if (u.role === 'gym_admin' && userRoleFilter !== 'all') return false;
+      const roleOk = userRoleFilter === 'all' || u.role === userRoleFilter;
+      const qOk = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+      return roleOk && qOk;
+    });
+  }, [usersList, userRoleFilter, userSearch]);
+
+  const getAssignedProgramId = useCallback(
+    (athleteId: string) => programs.find((p) => p.assignedAthleteIds.includes(athleteId))?.id || '',
+    [programs],
+  );
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const pwError = validateStrongPassword(newPassword);
+    if (pwError) {
+      setError(pwError);
+      return;
+    }
+    try {
+      const res = await apiFetch<{ user: User }>('/api/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newName,
+          email: newEmail,
+          password: newPassword,
+          role: isStaff ? 'athlete' : newRole,
+          assignedTrainerId: newCoachId || trainers[0]?.id,
+          membershipPlanId: newPlanId || undefined,
+          assignedProgramId: !isStaff && newRole === 'athlete' && newProgramId ? newProgramId : undefined,
+        }),
+      });
+      setUsersList((prev) => [...prev, res.user]);
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewPlanId('');
+      setNewProgramId('');
+      setNotice(`Usuario ${res.user.name} registrado en ${tenant?.brandName}.`);
+      void loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo crear el usuario.');
+    }
+  };
+
+  const openEditUser = (u: User) => {
+    setEditingUser(u);
+    setEditUserName(u.name);
+    setEditUserEmail(u.email);
+    setEditUserRole((u.role === 'trainer' || u.role === 'staff' ? u.role : 'athlete'));
+    setEditUserCoachId(u.assignedTrainerId || '');
+    setEditUserPlanId(u.athleteProfile?.membershipPlanId || '');
+    setEditUserProgramId(u.role === 'athlete' ? getAssignedProgramId(u.id) : '');
+    setEditUserStatus(u.athleteProfile?.membershipStatus || 'active');
+    setEditUserGoal(u.athleteProfile?.goal || '');
+    setEditUserInjuries(u.athleteProfile?.injuries || 'Ninguna');
+    setEditUserWeight(u.athleteProfile?.weightKg || 75);
+    setEditUserActive(u.active);
+    setError('');
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setError('');
+    try {
+      const payload: Record<string, unknown> = {
+        name: editUserName.trim(),
+        email: editUserEmail.trim(),
+        assignedTrainerId: editUserCoachId,
+        active: editUserActive,
+      };
+      if (!isStaff && editingUser.id !== user?.id && editingUser.role !== 'gym_admin') {
+        payload.role = editUserRole;
+      }
+      if (editingUser.athleteProfile) {
+        payload.membershipPlanId = editUserPlanId;
+        payload.membershipStatus = editUserStatus;
+        payload.goal = editUserGoal;
+        payload.injuries = editUserInjuries;
+        payload.weightKg = Number(editUserWeight);
+      }
+      const res = await apiFetch<{ user: User }>(`/api/users/${editingUser.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      if (!isStaff && res.user.role === 'athlete' && editUserProgramId !== getAssignedProgramId(editingUser.id)) {
+        const progRes = await apiFetch<{ programs: Program[] }>(`/api/users/${editingUser.id}/program`, {
+          method: 'PUT',
+          body: JSON.stringify({ programId: editUserProgramId || null }),
+        });
+        setPrograms(progRes.programs);
+      }
+      setUsersList((prev) => prev.map((item) => (item.id === res.user.id ? res.user : item)));
+      setEditingUser(null);
+      setNotice(`Perfil de ${res.user.name} actualizado.`);
+      void loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar el usuario.');
+    }
+  };
+
+  const handleDeleteUser = async (target: User) => {
+    setError('');
+    try {
+      await apiFetch(`/api/users/${target.id}`, { method: 'DELETE' });
+      setUsersList((prev) => prev.filter((u) => u.id !== target.id));
+      setConfirmDeleteUserId(null);
+      if (editingUser?.id === target.id) setEditingUser(null);
+      setNotice(`Usuario ${target.name} eliminado.`);
+      void loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el usuario.');
+    }
+  };
+
+  const handleAssignCoach = async (athleteId: string, trainerId: string) => {
+    const res = await apiFetch<{ user: User }>(`/api/users/${athleteId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ assignedTrainerId: trainerId }),
+    });
+    setUsersList((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+    setNotice('Coach reasignado.');
+  };
+
+  const handleAssignMembershipPlan = async (athleteId: string, membershipPlanId: string) => {
+    const res = await apiFetch<{ user: User }>(`/api/users/${athleteId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ membershipPlanId }),
+    });
+    setUsersList((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+    setNotice('Plan de membresía actualizado.');
+    void loadAll();
+  };
+
+  const handleAssignProgram = async (athleteId: string, programId: string) => {
+    setError('');
+    try {
+      const res = await apiFetch<{ programs: Program[] }>(`/api/users/${athleteId}/program`, {
+        method: 'PUT',
+        body: JSON.stringify({ programId: programId || null }),
+      });
+      setPrograms(res.programs);
+      const selectedProg = res.programs.find((p) => p.id === programId);
+      const athleteName = usersList.find((u) => u.id === athleteId)?.name || 'atleta';
+      setNotice(
+        selectedProg
+          ? `Programa "${selectedProg.name}" asignado a ${athleteName}.`
+          : `Programa específico removido para ${athleteName}.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo asignar el programa.');
+    }
+  };
+
+  const handleMembershipChange = async (athleteId: string, status: 'active' | 'overdue' | 'paused') => {
+    const res = await apiFetch<{ user: User }>(`/api/users/${athleteId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ membershipStatus: status }),
+    });
+    setUsersList((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+    void loadAll();
+  };
+
+  const handleImpersonate = async (athleteId: string) => {
+    const res = await apiFetch<{ accessToken: string; user: User; tenant: Tenant | null; impersonatedBy: string }>(
+      `/api/admin/impersonate/${athleteId}`,
+      { method: 'POST' },
+    );
+    startImpersonation(res);
+    navigate('/athlete');
+  };
+
+  // --- Membership Plans CRUD handlers ---
+  const resetPlanForm = () => {
+    setEditingPlanId(null);
+    setMPlanName('');
+    setMPlanPrice(99);
+    setMPlanCurrency(tenant?.currency || 'USD');
+    setMPlanCycle('mensual');
+    setMPlanSessions(4);
+    setMPlanDesc('');
+    setMPlanBenefitsText('');
+    setMPlanActive(true);
+  };
+
+  const startEditPlan = (p: MembershipPlan) => {
+    setEditingPlanId(p.id);
+    setMPlanName(p.name);
+    setMPlanPrice(p.price);
+    setMPlanCurrency(p.currency);
+    setMPlanCycle(p.billingCycle);
+    setMPlanSessions(p.sessionsPerWeek);
+    setMPlanDesc(p.description);
+    setMPlanBenefitsText(p.benefits.join('\n'));
+    setMPlanActive(p.active);
+    setError('');
+  };
+
+  const handleSaveMembershipPlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const benefits = mPlanBenefitsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    try {
+      if (editingPlanId) {
+        const res = await apiFetch<{ plan: MembershipPlan }>(`/api/membership-plans/${editingPlanId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: mPlanName.trim(),
+            description: mPlanDesc.trim(),
+            price: Number(mPlanPrice),
+            currency: mPlanCurrency,
+            billingCycle: mPlanCycle,
+            sessionsPerWeek: Number(mPlanSessions),
+            benefits,
+            active: mPlanActive,
+          }),
+        });
+        setMembershipPlans((prev) => prev.map((item) => (item.id === res.plan.id ? res.plan : item)));
+        setNotice(`Plan "${res.plan.name}" actualizado.`);
+      } else {
+        const res = await apiFetch<{ plan: MembershipPlan }>('/api/membership-plans', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: mPlanName.trim(),
+            description: mPlanDesc.trim(),
+            price: Number(mPlanPrice),
+            currency: mPlanCurrency,
+            billingCycle: mPlanCycle,
+            sessionsPerWeek: Number(mPlanSessions),
+            benefits,
+            active: mPlanActive,
+          }),
+        });
+        setMembershipPlans((prev) => [...prev, res.plan]);
+        setNotice(`Plan "${res.plan.name}" creado.`);
+      }
+      resetPlanForm();
+      void loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo guardar el plan.');
+    }
+  };
+
+  const handleDeleteMembershipPlan = async (plan: MembershipPlan) => {
+    setError('');
+    try {
+      await apiFetch(`/api/membership-plans/${plan.id}`, { method: 'DELETE' });
+      setMembershipPlans((prev) => prev.filter((p) => p.id !== plan.id));
+      setConfirmDeletePlanId(null);
+      if (editingPlanId === plan.id) resetPlanForm();
+      setNotice(`Plan "${plan.name}" eliminado.`);
+      void loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el plan.');
+    }
+  };
+
+  const handleLogoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setLogoUploading(true);
+    try {
+      const url = await uploadImageFile(file, apiFetch);
+      setLogoUrl(url);
+      setNotice('Logotipo subido desde tu PC. Pulsa "Aplicar marca en vivo" para guardarlo.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo subir el logotipo.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleSaveBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenant) return;
+    setError('');
+    try {
+      const res = await apiFetch<{ tenant: Tenant }>('/api/tenant/branding', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          brandName,
+          shortName,
+          logoUrl,
+          customDomain,
+          phone,
+          contactEmail,
+          address,
+          currency,
+          timezone,
+          typography,
+          palette: {
+            ...tenant.palette,
+            primary: primaryColor,
+            accent: accentColor,
+          },
+          config: {
+            ...tenant.config,
+            complianceRegion,
+            leaderboardOptIn,
+            autoDeloadRpe,
+          },
+        }),
+      });
+      setTenant(res.tenant);
+      setNotice('Personalización y configuración aplicada en vivo en toda la interfaz.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo guardar la personalización.');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    const token = useTitanStore.getState().accessToken;
+    const res = await fetch('/api/reports/export/csv', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Reporte_${tenant?.slug || 'gym'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const navItems: Array<{ id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }>; hideForStaff?: boolean }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'athletes', label: 'Atletas y Staff', icon: Users },
+    { id: 'plans', label: 'Planes', icon: CreditCard, hideForStaff: true },
+    { id: 'programs', label: 'Programas', icon: Dumbbell, hideForStaff: true },
+    { id: 'exercises', label: 'Biblioteca de Ejercicios', icon: Dumbbell, hideForStaff: true },
+    { id: 'messages', label: 'Mensajes', icon: MessageSquare, hideForStaff: true },
+    { id: 'branding', label: 'Personalización', icon: Palette, hideForStaff: true },
+    { id: 'audit', label: 'Auditoría', icon: Shield, hideForStaff: true },
+  ];
+
+  const roleLabels: Record<Role, string> = {
+    super_admin: 'Super Admin',
+    gym_admin: 'Admin',
+    trainer: 'Coach',
+    athlete: 'Atleta',
+    staff: 'Recepción',
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--titan-bg)' }}>
+      <BrandHeader
+        subtitle={`${isStaff ? 'Recepción' : 'Gym Admin'} · Plan ${tenant?.plan.toUpperCase() || ''}`}
+        rightSlot={
+          !isStaff ? (
+            <button
+              type="button"
+              onClick={() => void handleExportCsv()}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 min-h-[40px] text-xs font-medium text-zinc-200 hover:bg-white/10"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Exportar CSV</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      <div className="max-w-7xl w-full mx-auto flex-1 flex flex-col lg:flex-row gap-6 px-4 md:px-6 py-6">
+        {/* Sidebar */}
+        <aside className="lg:w-60 shrink-0 flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0">
+          {navItems
+            .filter((n) => !(isStaff && n.hideForStaff))
+            .map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`flex items-center gap-2.5 px-3.5 min-h-[44px] rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                  }`}
+                  style={active ? { backgroundColor: 'var(--titan-primary)' } : undefined}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+        </aside>
+
+        <main className="flex-1 min-w-0 space-y-6">
+          {notice && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200 flex items-center justify-between">
+              <span>{notice}</span>
+              <button type="button" onClick={() => setNotice('')} className="underline">Cerrar</button>
+            </div>
+          )}
+          {error && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between">
+              <span>{error}</span>
+              <button type="button" onClick={() => setError('')} className="underline">Cerrar</button>
+            </div>
+          )}
+
+          {/* DASHBOARD */}
+          {section === 'dashboard' && dashboard && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { label: 'Atletas activos', val: String(dashboard.kpis.activeAthletes) },
+                  { label: 'Adherencia semanal', val: `${dashboard.kpis.weeklyAdherencePct}%` },
+                  { label: 'Sesiones completadas', val: String(dashboard.kpis.completedSessions) },
+                  { label: 'Ingresos del mes', val: `$${dashboard.kpis.monthlyRevenueUsd.toLocaleString()}` },
+                ].map((k) => (
+                  <div
+                    key={k.label}
+                    className="rounded-2xl border border-white/10 p-5 space-y-1"
+                    style={{ backgroundColor: 'var(--titan-surface)' }}
+                  >
+                    <p className="text-xs text-zinc-400">{k.label}</p>
+                    <p className="font-mono-tabular text-2xl font-bold text-white">{k.val}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7">
+                  <PerformanceChart
+                    title="Retención y Adherencia del Gimnasio"
+                    subtitle="Tendencia de los últimos 6 meses"
+                    unit="%"
+                    primaryLabel="Retención"
+                    secondaryLabel="Adherencia (%)"
+                    data={dashboard.retentionSeries.map((r) => ({
+                      label: r.month,
+                      value: r.retencion,
+                      secondary: r.adherencia,
+                    }))}
+                  />
+                </div>
+
+                <div
+                  className="lg:col-span-5 rounded-2xl border border-white/10 p-5 space-y-4"
+                  style={{ backgroundColor: 'var(--titan-surface)' }}
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400" />
+                    <h3 className="text-sm font-bold text-white">Alertas operativas</h3>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <p className="text-zinc-400 font-medium mb-1">
+                        Inactivos &gt; 7 días ({dashboard.inactiveAthletes.length})
+                      </p>
+                      {dashboard.inactiveAthletes.length === 0 ? (
+                        <p className="text-zinc-500">Todos los atletas activos recientemente.</p>
+                      ) : (
+                        dashboard.inactiveAthletes.map((a) => (
+                          <p key={a.id} className="text-amber-200 py-1 border-b border-white/5">
+                            {a.name} · {a.email}
+                          </p>
+                        ))
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-zinc-400 font-medium mb-1">
+                        Pagos vencidos ({dashboard.overdueAthletes.length})
+                      </p>
+                      {dashboard.overdueAthletes.length === 0 ? (
+                        <p className="text-zinc-500">Sin membresías vencidas.</p>
+                      ) : (
+                        dashboard.overdueAthletes.map((a) => (
+                          <p key={a.id} className="text-rose-300 py-1 border-b border-white/5">
+                            {a.name} · Pago vencido
+                          </p>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ATHLETES & STAFF MAINTENANCE */}
+          {section === 'athletes' && (
+            <div className="space-y-5">
+              {editingUser && (
+                <form
+                  onSubmit={handleSaveUserEdit}
+                  className="rounded-2xl border border-amber-500/35 p-5 space-y-4"
+                  style={{ backgroundColor: 'var(--titan-surface)' }}
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h3 className="text-sm font-bold text-white">Editar usuario: {editingUser.name}</h3>
+                    <button type="button" onClick={() => setEditingUser(null)} className="text-zinc-400 hover:text-white">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Nombre completo</label>
+                      <input
+                        required
+                        value={editUserName}
+                        onChange={(e) => setEditUserName(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Correo electrónico</label>
+                      <input
+                        required
+                        type="email"
+                        value={editUserEmail}
+                        onChange={(e) => setEditUserEmail(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                      />
+                    </div>
+                    {!isStaff && editingUser.id !== user?.id && editingUser.role !== 'gym_admin' && (
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Rol</label>
+                        <select
+                          value={editUserRole}
+                          onChange={(e) => setEditUserRole(e.target.value as 'athlete' | 'trainer' | 'staff')}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        >
+                          <option value="athlete">Atleta</option>
+                          <option value="trainer">Trainer / Coach</option>
+                          <option value="staff">Recepción / Staff</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {editingUser.athleteProfile && (
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Coach asignado</label>
+                        <select
+                          value={editUserCoachId}
+                          onChange={(e) => setEditUserCoachId(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        >
+                          <option value="">Sin coach</option>
+                          {trainers.map((tr) => (
+                            <option key={tr.id} value={tr.id}>{tr.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Plan de membresía</label>
+                        <select
+                          value={editUserPlanId}
+                          onChange={(e) => setEditUserPlanId(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        >
+                          <option value="">Sin plan asignado</option>
+                          {membershipPlans.map((mp) => (
+                            <option key={mp.id} value={mp.id}>
+                              {mp.name} ({mp.currency} {mp.price})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {!isStaff && (
+                        <div>
+                          <label className="block text-xs text-zinc-400 mb-1">Programa asignado</label>
+                          <select
+                            value={editUserProgramId}
+                            onChange={(e) => setEditUserProgramId(e.target.value)}
+                            className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                          >
+                            <option value="">Sin programa específico</option>
+                            {programs.map((prog) => (
+                              <option key={prog.id} value={prog.id}>
+                                {prog.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Estado de pago</label>
+                        <select
+                          value={editUserStatus}
+                          onChange={(e) => setEditUserStatus(e.target.value as 'active' | 'overdue' | 'paused')}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        >
+                          <option value="active">Pago al día</option>
+                          <option value="overdue">Pago vencido</option>
+                          <option value="paused">Pausado</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Peso (kg)</label>
+                        <input
+                          type="number"
+                          min={30}
+                          max={300}
+                          step="0.5"
+                          value={editUserWeight}
+                          onChange={(e) => setEditUserWeight(Number(e.target.value))}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs text-zinc-400 mb-1">Objetivo</label>
+                        <input
+                          value={editUserGoal}
+                          onChange={(e) => setEditUserGoal(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs text-zinc-400 mb-1">Lesiones / Consideraciones</label>
+                        <input
+                          value={editUserInjuries}
+                          onChange={(e) => setEditUserInjuries(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    {!isStaff && editingUser.id !== user?.id ? (
+                      <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editUserActive}
+                          onChange={(e) => setEditUserActive(e.target.checked)}
+                          className="accent-amber-500"
+                        />
+                        <span>Cuenta activa (permite iniciar sesión)</span>
+                      </label>
+                    ) : (
+                      <span />
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => setEditingUser(null)} className="min-h-[40px] px-4 rounded-xl border border-white/10 text-xs text-zinc-300">
+                        Cancelar
+                      </button>
+                      <button type="submit" className="min-h-[40px] px-5 rounded-xl font-semibold text-xs text-zinc-950" style={{ backgroundColor: 'var(--titan-primary)' }}>
+                        Guardar cambios
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div
+                  className="lg:col-span-8 rounded-2xl border border-white/10 overflow-hidden"
+                  style={{ backgroundColor: 'var(--titan-surface)' }}
+                >
+                  <div className="p-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-black/30">
+                      {(
+                        [
+                          { id: 'all', label: `Todos (${usersList.length})` },
+                          { id: 'athlete', label: `Atletas (${athletes.length})` },
+                          { id: 'trainer', label: `Coaches (${trainers.length})` },
+                          { id: 'staff', label: 'Recepción' },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setUserRoleFilter(f.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            userRoleFilter === f.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={userSearch}
+                        onChange={(e) => setUserSearch(e.target.value)}
+                        placeholder="Buscar nombre o correo..."
+                        className="w-full min-h-[38px] rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-white/10">
+                    {filteredUsers.map((u) => (
+                      <div key={u.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-semibold text-white">{u.name}</p>
+                            <span className="text-[11px] font-mono-tabular text-zinc-400">
+                              · {roleLabels[u.role]} {!u.active ? '· Inactivo' : ''}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-400">{u.email}</p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {u.role === 'athlete' && (
+                            <>
+                              <select
+                                aria-label={`Plan de ${u.name}`}
+                                value={u.athleteProfile?.membershipPlanId || ''}
+                                onChange={(e) => void handleAssignMembershipPlan(u.id, e.target.value)}
+                                className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200"
+                              >
+                                <option value="">Sin plan</option>
+                                {membershipPlans.map((mp) => (
+                                  <option key={mp.id} value={mp.id}>
+                                    {mp.name} ({mp.currency} {mp.price})
+                                  </option>
+                                ))}
+                              </select>
+
+                              <select
+                                aria-label={`Coach de ${u.name}`}
+                                value={u.assignedTrainerId || ''}
+                                onChange={(e) => void handleAssignCoach(u.id, e.target.value)}
+                                className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200"
+                              >
+                                <option value="">Sin coach</option>
+                                {trainers.map((tr) => (
+                                  <option key={tr.id} value={tr.id}>{tr.name}</option>
+                                ))}
+                              </select>
+
+                              {!isStaff && (
+                                <select
+                                  aria-label={`Programa asignado de ${u.name}`}
+                                  value={getAssignedProgramId(u.id)}
+                                  onChange={(e) => void handleAssignProgram(u.id, e.target.value)}
+                                  className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200 max-w-[200px]"
+                                  title="Programa de entrenamiento asignado"
+                                >
+                                  <option value="">Sin programa asignado</option>
+                                  {programs.map((prog) => (
+                                    <option key={prog.id} value={prog.id}>
+                                      {prog.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+
+                              <select
+                                aria-label={`Estado de pago de ${u.name}`}
+                                value={u.athleteProfile?.membershipStatus || 'active'}
+                                onChange={(e) =>
+                                  void handleMembershipChange(u.id, e.target.value as 'active' | 'overdue' | 'paused')
+                                }
+                                className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200"
+                              >
+                                <option value="active">Pago al día</option>
+                                <option value="overdue">Pago vencido</option>
+                                <option value="paused">Pausado</option>
+                              </select>
+
+                              {!isStaff && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleImpersonate(u.id)}
+                                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-zinc-200 hover:bg-white/10"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Ver como atleta</span>
+                                </button>
+                              )}
+                            </>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => openEditUser(u)}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-white/10 bg-white/5 text-xs text-zinc-200 hover:bg-white/10"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+
+                          {!isStaff && u.id !== user?.id && (
+                            confirmDeleteUserId === u.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteUser(u)}
+                                  className="min-h-[34px] px-2.5 rounded-lg bg-rose-500 text-xs font-semibold text-white"
+                                >
+                                  Confirmar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUserId(null)}
+                                  className="min-h-[34px] px-2 rounded-lg border border-white/10 text-xs text-zinc-300"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteUserId(u.id)}
+                                aria-label={`Eliminar a ${u.name}`}
+                                className="min-h-[36px] px-2 rounded-lg text-xs text-zinc-400 hover:text-rose-300 hover:bg-white/5"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={handleCreateUser}
+                  className="lg:col-span-4 rounded-2xl border border-white/10 p-5 space-y-3 h-fit"
+                  style={{ backgroundColor: 'var(--titan-surface)' }}
+                >
+                  <h3 className="text-sm font-bold text-white">Registrar miembro</h3>
+                  <input required placeholder="Nombre completo" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                  <input required type="email" placeholder="Correo electrónico" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                  <input required type="password" minLength={10} placeholder="Contraseña segura (10+ chars, Aa1!)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                  {newPassword.length > 0 && <PasswordRequirements password={newPassword} />}
+                  {!isStaff && (
+                    <select value={newRole} onChange={(e) => setNewRole(e.target.value as typeof newRole)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                      <option value="athlete">Atleta</option>
+                      <option value="trainer">Trainer / Coach</option>
+                      <option value="staff">Recepción / Staff</option>
+                    </select>
+                  )}
+                  {(isStaff || newRole === 'athlete') && (
+                    <>
+                      <select value={newCoachId} onChange={(e) => setNewCoachId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                        <option value="">Asignar coach (opcional)</option>
+                        {trainers.map((tr) => (
+                          <option key={tr.id} value={tr.id}>{tr.name}</option>
+                        ))}
+                      </select>
+                      <select value={newPlanId} onChange={(e) => setNewPlanId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                        <option value="">Asignar plan de membresía (opcional)</option>
+                        {membershipPlans.filter((p) => p.active).map((mp) => (
+                          <option key={mp.id} value={mp.id}>
+                            {mp.name} ({mp.currency} {mp.price}/{mp.billingCycle})
+                          </option>
+                        ))}
+                      </select>
+                      {!isStaff && (
+                        <select value={newProgramId} onChange={(e) => setNewProgramId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                          <option value="">Asignar programa de entrenamiento (opcional)</option>
+                          {programs.map((prog) => (
+                            <option key={prog.id} value={prog.id}>
+                              {prog.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </>
+                  )}
+                  <button
+                    type="submit"
+                    className="w-full min-h-[46px] rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-1.5"
+                    style={{ backgroundColor: 'var(--titan-primary)' }}
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Crear usuario</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* GYM MEMBERSHIP PLANS MAINTENANCE */}
+          {section === 'plans' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-white">Planes de Membresía del Gimnasio</h2>
+                    <p className="text-xs text-zinc-400">
+                      Crea nuevos planes con sus precios, ciclos y beneficios, o edita los planes vigentes.
+                    </p>
+                  </div>
+                  <span className="font-mono-tabular text-xs text-zinc-400">{membershipPlans.length} plan(es)</span>
+                </div>
+
+                {membershipPlans.length === 0 ? (
+                  <div
+                    className="rounded-2xl border border-white/10 p-8 text-center space-y-2"
+                    style={{ backgroundColor: 'var(--titan-surface)' }}
+                  >
+                    <CreditCard className="w-8 h-8 text-zinc-500 mx-auto" />
+                    <p className="text-sm font-semibold text-white">Sin planes creados</p>
+                    <p className="text-xs text-zinc-400">Registra tu primer plan de membresía en el formulario lateral.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {membershipPlans.map((p) => (
+                      <div
+                        key={p.id}
+                        className={`rounded-2xl border border-white/10 p-5 flex flex-col justify-between space-y-4 ${
+                          !p.active ? 'opacity-65' : ''
+                        }`}
+                        style={{ backgroundColor: 'var(--titan-surface)' }}
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-base font-bold text-white">{p.name}</h3>
+                            <span className="font-mono-tabular text-xs text-zinc-400">
+                              {p.active ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </div>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-mono-tabular text-2xl font-bold text-white">
+                              {p.currency} {p.price.toLocaleString()}
+                            </span>
+                            <span className="text-xs text-zinc-400">
+                              / {p.billingCycle} · {p.sessionsPerWeek} ses./sem
+                            </span>
+                          </div>
+                          {p.description && <p className="text-xs text-zinc-300">{p.description}</p>}
+                          {p.benefits.length > 0 && (
+                            <ul className="space-y-1 text-xs text-zinc-400 pt-1">
+                              {p.benefits.map((b) => (
+                                <li key={b}>· {b}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEditPlan(p)}
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/5 text-xs text-zinc-200 hover:bg-white/10"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+
+                          {confirmDeletePlanId === p.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteMembershipPlan(p)}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-rose-500 text-xs font-semibold text-white"
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeletePlanId(null)}
+                                className="min-h-[34px] px-2 rounded-lg border border-white/10 text-xs text-zinc-300"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeletePlanId(p.id)}
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg text-xs text-zinc-400 hover:text-rose-300 hover:bg-white/5"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Borrar</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <form
+                onSubmit={handleSaveMembershipPlan}
+                className="lg:col-span-5 rounded-2xl border border-white/10 p-5 space-y-3.5 sticky top-20"
+                style={{ backgroundColor: 'var(--titan-surface)' }}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-white">
+                    {editingPlanId ? `Editar plan: ${mPlanName}` : 'Ingresar nuevo plan'}
+                  </h3>
+                  {editingPlanId && (
+                    <button
+                      type="button"
+                      onClick={resetPlanForm}
+                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancelar</span>
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nombre del plan</label>
+                  <input
+                    required
+                    value={mPlanName}
+                    onChange={(e) => setMPlanName(e.target.value)}
+                    placeholder="Ej. Plan Black Ilimitado"
+                    className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Precio</label>
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      step="1"
+                      value={mPlanPrice}
+                      onChange={(e) => setMPlanPrice(Number(e.target.value))}
+                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Moneda</label>
+                    <select
+                      value={mPlanCurrency}
+                      onChange={(e) => setMPlanCurrency(e.target.value as MembershipPlan['currency'])}
+                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-sm text-white"
+                    >
+                      <option value="USD">USD</option>
+                      <option value="EUR">EUR</option>
+                      <option value="COP">COP</option>
+                      <option value="MXN">MXN</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Ciclo</label>
+                    <select
+                      value={mPlanCycle}
+                      onChange={(e) => setMPlanCycle(e.target.value as MembershipPlan['billingCycle'])}
+                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-sm text-white"
+                    >
+                      <option value="mensual">Mensual</option>
+                      <option value="trimestral">Trimestral</option>
+                      <option value="anual">Anual</option>
+                      <option value="paquete">Paquete</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Sesiones / semana</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={14}
+                      value={mPlanSessions}
+                      onChange={(e) => setMPlanSessions(Number(e.target.value))}
+                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
+                    />
+                  </div>
+                  <div className="flex items-end pb-2">
+                    <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={mPlanActive}
+                        onChange={(e) => setMPlanActive(e.target.checked)}
+                        className="accent-amber-500"
+                      />
+                      <span>Plan activo para venta</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Descripción</label>
+                  <input
+                    value={mPlanDesc}
+                    onChange={(e) => setMPlanDesc(e.target.value)}
+                    placeholder="Detalle del alcance del plan..."
+                    className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Beneficios incluidos (uno por línea)</label>
+                  <textarea
+                    rows={3}
+                    value={mPlanBenefitsText}
+                    onChange={(e) => setMPlanBenefitsText(e.target.value)}
+                    placeholder={'Acceso libre 6 días\nEvaluación física mensual\nChat 1-a-1 con coach'}
+                    className="w-full rounded-xl border border-white/10 bg-black/40 p-3 text-sm text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full min-h-[46px] rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-2"
+                  style={{ backgroundColor: 'var(--titan-primary)' }}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{editingPlanId ? 'Guardar cambios del plan' : 'Crear nuevo plan'}</span>
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* PROGRAMS MAINTENANCE */}
+          {section === 'programs' && (
+            <ProgramMaintenancePanel
+              programs={programs}
+              athletes={athletes}
+              onProgramsChange={setPrograms}
+              onNotice={setNotice}
+            />
+          )}
+
+          {/* EXERCISES LIBRARY WITH BULK GIF UPLOAD & CLICK-ON-IMAGE PC UPLOAD */}
+          {section === 'exercises' && (
+            <ExerciseLibraryManager
+              exercises={exercises}
+              onExercisesChange={setExercises}
+              onNotice={setNotice}
+              onRefresh={loadAll}
+            />
+          )}
+
+          {/* MESSAGES */}
+          {section === 'messages' && <ChatPanel />}
+
+          {/* WHITE-LABEL BRANDING & GYM SETTINGS */}
+          {section === 'branding' && (
+            <form
+              onSubmit={handleSaveBranding}
+              className="rounded-2xl border border-white/10 p-6 space-y-5 max-w-3xl"
+              style={{ backgroundColor: 'var(--titan-surface)' }}
+            >
+              <input
+                ref={logoFileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(e) => void handleLogoFileSelected(e)}
+                className="hidden"
+              />
+
+              <div>
+                <h2 className="text-lg font-bold text-white">Personalización White-Label y Configuración del Gimnasio</h2>
+                <p className="text-xs text-zinc-400">
+                  Los cambios de logotipo, colores, tipografía y datos operativos se aplican de inmediato sin recargar la app.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nombre comercial</label>
+                  <input value={brandName} onChange={(e) => setBrandName(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nombre corto</label>
+                  <input value={shortName} onChange={(e) => setShortName(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Color primario (HEX)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="h-11 w-12 rounded bg-transparent border-0" />
+                    <input value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="flex-1 min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Color acento (HEX)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="h-11 w-12 rounded bg-transparent border-0" />
+                    <input value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="flex-1 min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Tipografía</label>
+                  <select value={typography} onChange={(e) => setTypography(e.target.value as Tenant['typography'])} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                    <option value="Barlow Condensed">Barlow Condensed</option>
+                    <option value="Oswald">Oswald</option>
+                    <option value="Outfit">Outfit</option>
+                    <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Dominio propio</label>
+                  <input value={customDomain} onChange={(e) => setCustomDomain(e.target.value)} placeholder="app.tugimnasio.com" className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Teléfono del gimnasio</label>
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Email de contacto</label>
+                  <input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Dirección de sede</label>
+                  <input value={address} onChange={(e) => setAddress(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Moneda</label>
+                    <select value={currency} onChange={(e) => setCurrency(e.target.value as Tenant['currency'])} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                      <option value="USD">USD</option>
+                      <option value="EUR">EUR</option>
+                      <option value="COP">COP</option>
+                      <option value="MXN">MXN</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Normativa</label>
+                    <select value={complianceRegion} onChange={(e) => setComplianceRegion(e.target.value as Tenant['config']['complianceRegion'])} className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                      <option value="GDPR">GDPR</option>
+                      <option value="COL_1581">Ley 1581</option>
+                      <option value="MX_LFPDPPP">LFPDPPP</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs text-zinc-400">Logotipo (URL o subir desde PC)</label>
+                  <button
+                    type="button"
+                    disabled={logoUploading}
+                    onClick={() => {
+                      if (logoFileInputRef.current) {
+                        logoFileInputRef.current.value = '';
+                        logoFileInputRef.current.click();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 hover:text-amber-300"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{logoUploading ? 'Subiendo...' : 'Subir logo desde PC'}</span>
+                  </button>
+                </div>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={logoUrl || '/icon.svg'}
+                    alt="Vista previa logo"
+                    referrerPolicy="no-referrer"
+                    className="w-12 h-12 rounded-xl object-cover border border-white/10 bg-black/40 shrink-0"
+                  />
+                  <input
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    className="flex-1 min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-white/10 text-sm">
+                <label className="flex items-center gap-2.5 text-zinc-200 cursor-pointer">
+                  <input type="checkbox" checked={leaderboardOptIn} onChange={(e) => setLeaderboardOptIn(e.target.checked)} className="w-4 h-4 accent-amber-500" />
+                  <span>Habilitar ranking de adherencia del gimnasio (opt-in)</span>
+                </label>
+                <label className="flex items-center gap-2.5 text-zinc-200 cursor-pointer">
+                  <input type="checkbox" checked={autoDeloadRpe} onChange={(e) => setAutoDeloadRpe(e.target.checked)} className="w-4 h-4 accent-amber-500" />
+                  <span>Activar sugerencia automática de descarga tras 3 sesiones con RPE ≥ 9</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="min-h-[48px] px-6 rounded-xl font-semibold text-sm text-zinc-950"
+                style={{ backgroundColor: 'var(--titan-primary)' }}
+              >
+                Aplicar marca en vivo
+              </button>
+            </form>
+          )}
+
+          {/* AUDIT LOGS */}
+          {section === 'audit' && (
+            <div
+              className="rounded-2xl border border-white/10 overflow-hidden"
+              style={{ backgroundColor: 'var(--titan-surface)' }}
+            >
+              <div className="p-4 border-b border-white/10">
+                <h2 className="text-sm font-bold text-white">Registro de Auditoría y Seguridad</h2>
+              </div>
+              <div className="divide-y divide-white/10">
+                {auditLogs.map((log) => (
+                  <div key={log.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-mono-tabular font-semibold text-white">{log.action}</span>
+                      <span className="text-zinc-400 ml-2">· {log.userEmail}</span>
+                    </div>
+                    <span className="font-mono-tabular text-zinc-500">
+                      {new Date(log.timestamp).toLocaleString('es-ES')} · {log.ip}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+};

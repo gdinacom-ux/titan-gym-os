@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Tenant {
+  id             String   @id @default(uuid())
+  slug           String   @unique
+  brandName      String
+  shortName      String
+  logoUrl        String?
+  faviconUrl     String?
+  palette        Json
+  typography     String
+  customDomain   String?
+  phone          String?
+  contactEmail   String?
+  address        String?
+  timezone       String
+  currency       String
+  language       String
+  plan           String
+  status         String
+  trialEndsAt    DateTime?
+  config         Json
+  createdAt      DateTime @default(now())
+  
+  users          User[]
+  programs       Program[]
+  membershipPlans MembershipPlan[]
+}
+
+model User {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email          String   @unique
+  passwordHash   String
+  salt           String
+  role           String
+  name           String
+  avatarUrl      String?
+  active         Boolean  @default(true)
+  assignedTrainerId String?
+  
+  // Usamos Json para los perfiles para no crear 20 tablas extra
+  athleteProfile Json?
+  trainerProfile Json?
+  
+  createdAt      DateTime @default(now())
+
+  // Relaciones
+  workoutLogs    WorkoutLog[]
+  measurements   Measurement[]
+}
+
+model Exercise {
+  id             String   @id @default(uuid())
+  tenantId       String? // null = global
+  name           String
+  muscleGroup    String
+  muscleGroupCode String
+  equipment      String
+  mediaUrl       String
+  mediaType      String
+  instructions   String
+  isGlobal       Boolean  @default(false)
+  createdById    String?
+  createdAt      DateTime @default(now())
+}
+
+model Program {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  durationWeeks  Int
+  goal           String
+  assignedAthleteIds String[]
+  createdByTrainerId String
+  weeks          Json // Guardamos toda la estructura de días y ejercicios aquí
+  updatedAt      DateTime @updatedAt
+}
+
+model WorkoutLog {
+  id             String   @id @default(uuid())
+  tenantId       String
+  athleteId      String
+  athlete        User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  programId      String
+  dayId          String
+  sessionName    String
+  date           String
+  completedPrescriptionIds String[]
+  completed      Boolean
+  rpe            Float?
+  notes          String?
+  durationMin    Int?
+  synced         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
+
+model Measurement {
+  id             String   @id @default(uuid())
+  tenantId       String
+  athleteId      String
+  athlete        User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  date           String
+  weightKg       Float
+  bodyFatPct     Float?
+  waistCm        Float?
+  createdAt      DateTime @default(now())
+}
+
+model MembershipPlan {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  price          Float
+  currency       String
+  billingCycle   String
+  sessionsPerWeek Int
+  benefits       String[]
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  tenantId       String
+  userId         String
+  userEmail      String
+  action         String
+  entity         String
+  entityId       String
+  metadata       Json?
+  ip             String?
+  timestamp      DateTime @default(now())
+}

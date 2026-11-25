@@ -1,0 +1,6 @@
+{
+  "name": "TITAN GYM OS",
+  "description": "Plataforma SaaS multi-tenant white-label y PWA offline-first para gimnasios de alto rendimiento: gestión de atletas, programación de entrenamientos, analítica de progreso y chat en tiempo real.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

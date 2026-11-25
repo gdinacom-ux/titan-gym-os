@@ -1,0 +1,232 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'gdinacom@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTenant(data) {
+      return data.keys().hasAll(['id', 'slug', 'brandName', 'plan', 'status', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'slug', 'brandName', 'shortName', 'primaryColor', 'accentColor', 'plan', 'status', 'ownerUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 120 &&
+        (!('shortName' in data) || (data.shortName is string && data.shortName.size() <= 32)) &&
+        (!('primaryColor' in data) || (data.primaryColor is string && data.primaryColor.size() <= 16)) &&
+        (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 16)) &&
+        data.plan in ['free', 'pro', 'elite'] &&
+        data.status in ['trial', 'active', 'suspended'] &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'tenantId', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'tenantId', 'displayName', 'role', 'assignedTrainerUid', 'createdAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidId(data.tenantId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['athlete', 'trainer', 'gym_admin', 'staff'] &&
+        (!('assignedTrainerUid' in data) || isValidId(data.assignedTrainerUid)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'phone', 'goal', 'injuries', 'updatedAt']) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('goal' in data) || (data.goal is string && data.goal.size() <= 200)) &&
+        (!('injuries' in data) || (data.injuries is string && data.injuries.size() <= 500)) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidWorkoutLog(data) {
+      return data.keys().hasAll(['id', 'tenantId', 'athleteId', 'sessionName', 'date', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'tenantId', 'athleteId', 'trainerId', 'sessionName', 'date', 'status', 'rpe', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.tenantId) &&
+        isValidId(data.athleteId) &&
+        (!('trainerId' in data) || isValidId(data.trainerId)) &&
+        data.sessionName is string && data.sessionName.size() >= 1 && data.sessionName.size() <= 140 &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        data.status in ['in_progress', 'completed'] &&
+        (!('rpe' in data) || (data.rpe is number && data.rpe >= 1 && data.rpe <= 10)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMeasurement(data) {
+      return data.keys().hasAll(['id', 'tenantId', 'athleteId', 'date', 'weightKg', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'tenantId', 'athleteId', 'date', 'weightKg', 'bodyFatPct', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.tenantId) &&
+        isValidId(data.athleteId) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        data.weightKg is number && data.weightKg > 20 && data.weightKg < 350 &&
+        (!('bodyFatPct' in data) || (data.bodyFatPct is number && data.bodyFatPct >= 2 && data.bodyFatPct <= 70)) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'tenantId', 'conversationId', 'senderId', 'receiverId', 'body', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'tenantId', 'conversationId', 'senderId', 'receiverId', 'body', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.tenantId) &&
+        isValidId(data.conversationId) &&
+        data.senderId == request.auth.uid &&
+        isValidId(data.receiverId) &&
+        data.senderId != data.receiverId &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        data.createdAt == request.time;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && request.auth.uid == adminUid;
+      allow list, write: if false;
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if isValidId(tenantId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isVerifiedUser() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(tenantId) && isValidTenant(incoming()) &&
+        incoming().id == tenantId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(tenantId) && isValidTenant(incoming()) &&
+        (isAdmin() || existing().ownerUid == request.auth.uid) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['brandName', 'shortName', 'primaryColor', 'accentColor']);
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerifiedUser() && (request.auth.uid == userId || existing().assignedTrainerUid == request.auth.uid)));
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || resource.data.assignedTrainerUid == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserPublic(incoming(), userId) &&
+        incoming().role == 'athlete' &&
+        incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUserPublic(incoming(), userId) && (
+        isAdmin() ||
+        (request.auth.uid == userId &&
+          incoming().uid == existing().uid &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName']))
+      );
+      allow delete: if isAdmin() || (isVerifiedUser() && request.auth.uid == userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(docId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == userId));
+        allow list: if isVerifiedUser() && request.auth.uid == userId;
+        allow create, update: if isVerifiedUser() && isValidId(docId) && request.auth.uid == userId && isValidUserPrivate(incoming(), userId);
+        allow delete: if isAdmin() || (isVerifiedUser() && request.auth.uid == userId);
+      }
+    }
+
+    match /workout_logs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || (isVerifiedUser() && (existing().athleteId == request.auth.uid || existing().trainerId == request.auth.uid)));
+      allow list: if isVerifiedUser() && (resource.data.athleteId == request.auth.uid || resource.data.trainerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidWorkoutLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().athleteId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(logId) && isValidWorkoutLog(incoming()) && (
+        isAdmin() ||
+        (existing().athleteId == request.auth.uid &&
+          existing().status != 'completed' &&
+          incoming().id == existing().id &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().athleteId == existing().athleteId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rpe', 'notes', 'updatedAt']))
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /measurements/{measurementId} {
+      allow get: if isValidId(measurementId) && (isAdmin() || (isVerifiedUser() && existing().athleteId == request.auth.uid));
+      allow list: if isVerifiedUser() && resource.data.athleteId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(measurementId) && isValidMeasurement(incoming()) &&
+        incoming().id == measurementId &&
+        incoming().athleteId == request.auth.uid;
+      allow update: if isAdmin() && isValidId(measurementId) && isValidMeasurement(incoming());
+      allow delete: if isAdmin() || (isVerifiedUser() && existing().athleteId == request.auth.uid);
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (isAdmin() || (isVerifiedUser() && (existing().athleteId == request.auth.uid || existing().trainerId == request.auth.uid)));
+      allow list: if isVerifiedUser() && (resource.data.athleteId == request.auth.uid || resource.data.trainerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(conversationId) &&
+        incoming().keys().hasAll(['id', 'tenantId', 'athleteId', 'trainerId', 'createdAt']) &&
+        incoming().keys().hasOnly(['id', 'tenantId', 'athleteId', 'trainerId', 'createdAt']) &&
+        incoming().id == conversationId &&
+        isValidId(incoming().tenantId) &&
+        isValidId(incoming().athleteId) &&
+        isValidId(incoming().trainerId) &&
+        incoming().athleteId != incoming().trainerId &&
+        (incoming().athleteId == request.auth.uid || incoming().trainerId == request.auth.uid) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(messageId) && (isAdmin() || (isVerifiedUser() && (
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.athleteId == request.auth.uid ||
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.trainerId == request.auth.uid
+        )));
+        allow list: if isVerifiedUser() && (
+          resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid
+        );
+        allow create: if isVerifiedUser() && isValidId(messageId) && isValidMessage(incoming()) &&
+          incoming().id == messageId &&
+          incoming().conversationId == conversationId &&
+          exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+          (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.athleteId == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.trainerId == request.auth.uid
+          );
+        allow update, delete: if isAdmin();
+      }
+    }
+  }
+}
