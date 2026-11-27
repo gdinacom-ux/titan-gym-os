@@ -1,7 +1,11 @@
+import 'dotenv/config';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '@prisma/client';
 import type { AuditLog, Role, User } from '../types/titan.ts';
 import {
   buildDefaultMembershipPlans,
@@ -16,7 +20,48 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../../.data');
 const DB_FILE = path.join(DATA_DIR, 'titan-db.json');
 
-// --- Persistence (JSON Store) ---
+// --- PostgreSQL / Supabase Pool & Prisma 7 Client ---
+function resolveSupabaseCa(): string | undefined {
+  if (process.env.SUPABASE_CA_CERT) {
+    return process.env.SUPABASE_CA_CERT.replace(/\\n/g, '\n');
+  }
+  const localCertPath = path.resolve(process.cwd(), 'prod-ca-2021.crt');
+  if (fs.existsSync(localCertPath)) {
+    return fs.readFileSync(localCertPath, 'utf8');
+  }
+  return undefined;
+}
+
+const caCert = resolveSupabaseCa();
+
+export const pgPool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: Number(process.env.PG_POOL_MAX || 10),
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+  ssl: caCert ? { ca: caCert, rejectUnauthorized: false } : { rejectUnauthorized: false },
+});
+
+const adapter = new PrismaPg(pgPool);
+export const prisma = new PrismaClient({ adapter });
+
+/**
+ * Executes a Prisma transaction with PostgreSQL session-local RLS context
+ * (`app.current_tenant_id` and `app.current_role`) using parameterized queries.
+ */
+export async function withTenantRlsContext<T>(
+  tenantId: string,
+  role: Role,
+  fn: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.current_role', ${role}, true)`;
+    return fn(tx);
+  });
+}
+
+// --- Synchronous / In-Memory JSON Store (compatible con backend actual) ---
 let cachedDb: TitanDatabase | null = null;
 
 function ensureDbShape(raw: Partial<TitanDatabase>): TitanDatabase {
@@ -57,7 +102,7 @@ export function loadDb(): TitanDatabase {
       cachedDb = ensureDbShape(raw);
       return cachedDb;
     } catch {
-      // Fall through to re-seed if file is unreadable or corrupted
+      // Fall through to seed if local JSON is unreadable
     }
   }
 
@@ -77,8 +122,8 @@ export function saveDb(db: TitanDatabase): void {
 }
 
 // --- JWT ---
-const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'titan-gym-os-access-secret-2027-prod';
-const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'titan-gym-os-refresh-secret-2027-prod';
+const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || crypto.randomBytes(32).toString('hex');
+const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || crypto.randomBytes(32).toString('hex');
 
 export interface JwtPayload {
   sub: string;
@@ -113,11 +158,14 @@ function verifyJwt(token: string, secret: string): JwtPayload | null {
   }
 }
 
-export function issueAccessToken(user: StoredUserRecord, impersonatedBy?: string): string {
+export function issueAccessToken(
+  user: Pick<StoredUserRecord, 'id' | 'tenantId' | 'role' | 'email'>,
+  impersonatedBy?: string,
+): string {
   return signJwt(
     {
       sub: user.id,
-      tenantId: user.tenantId,
+      tenantId: user.tenantId || 'platform',
       role: user.role,
       email: user.email,
       jti: crypto.randomUUID(),
@@ -128,11 +176,13 @@ export function issueAccessToken(user: StoredUserRecord, impersonatedBy?: string
   );
 }
 
-export function issueRefreshToken(user: StoredUserRecord): string {
+export function issueRefreshToken(
+  user: Pick<StoredUserRecord, 'id' | 'tenantId' | 'role' | 'email'>,
+): string {
   return signJwt(
     {
       sub: user.id,
-      tenantId: user.tenantId,
+      tenantId: user.tenantId || 'platform',
       role: user.role,
       email: user.email,
       jti: crypto.randomUUID(),
@@ -229,28 +279,31 @@ export function clearLoginFailures(key: string): void {
 export function appendAuditLog(
   db: TitanDatabase,
   params: {
-    tenantId: string;
-    userId: string;
-    userEmail: string;
+    tenantId?: string;
+    userId?: string;
+    userEmail?: string;
     action: string;
     entity: string;
-    entityId: string;
+    entityId?: string;
     metadata?: Record<string, unknown>;
     ip?: string;
   },
 ): AuditLog {
   const entry: AuditLog = {
     id: `aud-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-    tenantId: params.tenantId,
-    userId: params.userId,
-    userEmail: params.userEmail,
-    action: params.action,
-    entity: params.entity,
-    entityId: params.entityId,
-    metadata: params.metadata,
+    tenantId: params.tenantId || 'platform',
+    userId: params.userId || 'anonymous',
+    userEmail: params.userEmail || 'unknown',
+    action: params.action || 'UNKNOWN_ACTION',
+    entity: params.entity || 'System',
+    entityId: params.entityId || 'n/a',
+    metadata: params.metadata || {},
     ip: params.ip || '127.0.0.1',
     timestamp: new Date().toISOString(),
   };
+  if (!Array.isArray(db.auditLogs)) {
+    db.auditLogs = [];
+  }
   db.auditLogs.unshift(entry);
   if (db.auditLogs.length > 500) {
     db.auditLogs.length = 500;

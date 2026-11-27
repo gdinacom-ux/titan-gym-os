@@ -1,6 +1,18 @@
 import { create } from 'zustand';
 import { io, type Socket } from 'socket.io-client';
-import type { Tenant, User, WorkoutLog } from '../types/titan';
+import {
+  enqueuePendingSync,
+  getAllPendingSync,
+  getCachedRecord,
+  getCachedRecordSync,
+  migrateLegacyLocalStorage,
+  putCachedRecord,
+  removePendingSync,
+  updatePendingSyncRetry,
+  type OfflineSyncKind,
+  type PendingSyncItem,
+} from '../lib/offlineDb';
+import type { Tenant, User } from '../types/titan';
 
 export interface PublicTenantSummary {
   id: string;
@@ -27,24 +39,24 @@ export interface OfflineWorkoutPayload {
   queuedAt: string;
 }
 
-const OFFLINE_QUEUE_KEY = 'titan_offline_workout_queue_v1';
-const CACHED_WORKOUT_KEY = 'titan_cached_today_workout_v1';
-
-function readOfflineQueue(): OfflineWorkoutPayload[] {
-  try {
-    const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-    return raw ? (JSON.parse(raw) as OfflineWorkoutPayload[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeOfflineQueue(queue: OfflineWorkoutPayload[]) {
-  try {
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
-  } catch {
-    // ignore storage quota
-  }
+function toLegacyWorkoutList(items: PendingSyncItem[]): OfflineWorkoutPayload[] {
+  return items
+    .filter((i) => i.kind === 'workout_log')
+    .map((i) => ({
+      id: i.id,
+      programId: String(i.payload.programId || ''),
+      dayId: String(i.payload.dayId || ''),
+      sessionName: String(i.payload.sessionName || ''),
+      date: String(i.payload.date || ''),
+      completedPrescriptionIds: Array.isArray(i.payload.completedPrescriptionIds)
+        ? (i.payload.completedPrescriptionIds as string[])
+        : [],
+      completed: Boolean(i.payload.completed),
+      rpe: typeof i.payload.rpe === 'number' ? i.payload.rpe : undefined,
+      notes: typeof i.payload.notes === 'string' ? i.payload.notes : undefined,
+      durationMin: typeof i.payload.durationMin === 'number' ? i.payload.durationMin : undefined,
+      queuedAt: new Date(i.timestamp).toISOString(),
+    }));
 }
 
 export function applyTenantTheme(tenant: Tenant | null) {
@@ -66,6 +78,15 @@ export function applyTenantTheme(tenant: Tenant | null) {
   root.style.setProperty('--font-display', `'${tenant.typography}', sans-serif`);
 }
 
+interface EnqueueOfflineActionInput {
+  endpoint: string;
+  method?: 'POST' | 'PUT' | 'PATCH';
+  payload: Record<string, unknown>;
+  kind?: OfflineSyncKind;
+  dedupeKey?: string;
+  id?: string;
+}
+
 interface TitanState {
   accessToken: string | null;
   user: User | null;
@@ -77,6 +98,9 @@ interface TitanState {
   loadingSession: boolean;
   socket: Socket | null;
   pendingOfflineLogs: OfflineWorkoutPayload[];
+  pendingSyncQueue: PendingSyncItem[];
+  isSyncingOffline: boolean;
+  lastOfflineSyncAt: number;
   lastProgramUpdateAt: number;
   setSession: (payload: {
     accessToken: string;
@@ -92,11 +116,17 @@ interface TitanState {
   restoreSession: () => Promise<void>;
   fetchPublicTenants: () => Promise<void>;
   apiFetch: <T = unknown>(url: string, init?: RequestInit) => Promise<T>;
+  hydrateOfflineState: () => Promise<void>;
+  enqueueOfflineAction: (input: EnqueueOfflineActionInput) => Promise<void>;
   queueOfflineWorkout: (payload: OfflineWorkoutPayload) => void;
   syncOfflineQueue: () => Promise<number>;
   cacheTodayWorkout: (data: unknown) => void;
   getCachedTodayWorkout: <T = unknown>() => T | null;
+  cacheAthleteSnapshot: <T = unknown>(key: string, data: T) => Promise<void>;
+  getCachedAthleteSnapshot: <T = unknown>(key: string) => Promise<T | null>;
 }
+
+let activeDrainPromise: Promise<number> | null = null;
 
 export const useTitanStore = create<TitanState>((set, get) => ({
   accessToken: null,
@@ -108,7 +138,10 @@ export const useTitanStore = create<TitanState>((set, get) => ({
   publicTenants: [],
   loadingSession: true,
   socket: null,
-  pendingOfflineLogs: readOfflineQueue(),
+  pendingOfflineLogs: [],
+  pendingSyncQueue: [],
+  isSyncingOffline: false,
+  lastOfflineSyncAt: 0,
   lastProgramUpdateAt: 0,
 
   setSession: ({ accessToken, user, tenant, impersonatedBy = null }) => {
@@ -132,6 +165,11 @@ export const useTitanStore = create<TitanState>((set, get) => ({
     });
 
     set({ accessToken, user, tenant, impersonatedBy, socket, loadingSession: false });
+    void get().hydrateOfflineState().then(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine && get().pendingSyncQueue.length > 0) {
+        void get().syncOfflineQueue();
+      }
+    });
   },
 
   setUser: (user) => {
@@ -185,6 +223,7 @@ export const useTitanStore = create<TitanState>((set, get) => ({
   },
 
   restoreSession: async () => {
+    void get().hydrateOfflineState();
     try {
       const res = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
       if (!res.ok) {
@@ -237,62 +276,131 @@ export const useTitanStore = create<TitanState>((set, get) => ({
     if (contentType.includes('application/json')) {
       return (await res.json()) as T;
     }
+    if (url.startsWith('/api/') && contentType.includes('text/html')) {
+      throw new Error('El servidor devolvió una respuesta HTML inesperada en lugar de JSON.');
+    }
     return (await res.text()) as unknown as T;
   },
 
+  hydrateOfflineState: async () => {
+    await migrateLegacyLocalStorage();
+    const queue = await getAllPendingSync();
+    await getCachedRecord('today_workout');
+    set({
+      pendingSyncQueue: queue,
+      pendingOfflineLogs: toLegacyWorkoutList(queue),
+    });
+  },
+
+  enqueueOfflineAction: async ({ endpoint, method = 'POST', payload, kind = 'generic', dedupeKey, id }) => {
+    const item: PendingSyncItem = {
+      id: id || `sync-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      dedupeKey,
+      timestamp: Date.now(),
+      endpoint,
+      method,
+      payload,
+      kind,
+      retryCount: 0,
+    };
+    const updatedQueue = await enqueuePendingSync(item);
+    set({
+      pendingSyncQueue: updatedQueue,
+      pendingOfflineLogs: toLegacyWorkoutList(updatedQueue),
+    });
+  },
+
   queueOfflineWorkout: (payload) => {
-    const existing = get().pendingOfflineLogs.filter((p) => p.date !== payload.date);
-    const updated = [...existing, payload];
-    writeOfflineQueue(updated);
-    set({ pendingOfflineLogs: updated });
+    void get().enqueueOfflineAction({
+      id: payload.id || `offline-${Date.now()}`,
+      dedupeKey: `workout:${payload.date}`,
+      endpoint: '/api/workouts/log',
+      method: 'POST',
+      kind: 'workout_log',
+      payload: {
+        programId: payload.programId,
+        dayId: payload.dayId,
+        sessionName: payload.sessionName,
+        date: payload.date,
+        completedPrescriptionIds: payload.completedPrescriptionIds,
+        completed: payload.completed,
+        rpe: payload.rpe,
+        notes: payload.notes,
+        durationMin: payload.durationMin,
+      },
+    });
   },
 
   syncOfflineQueue: async () => {
-    const queue = get().pendingOfflineLogs;
-    if (queue.length === 0 || !navigator.onLine || !get().accessToken) return 0;
+    if (activeDrainPromise) return activeDrainPromise;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return 0;
+    if (!get().accessToken) return 0;
 
-    let syncedCount = 0;
-    const remaining: OfflineWorkoutPayload[] = [];
-    for (const item of queue) {
+    activeDrainPromise = (async () => {
+      set({ isSyncingOffline: true });
+      let syncedCount = 0;
       try {
-        await get().apiFetch<{ log: WorkoutLog }>('/api/workouts/log', {
-          method: 'POST',
-          body: JSON.stringify({
-            programId: item.programId,
-            dayId: item.dayId,
-            sessionName: item.sessionName,
-            date: item.date,
-            completedPrescriptionIds: item.completedPrescriptionIds,
-            completed: item.completed,
-            rpe: item.rpe,
-            notes: item.notes,
-            durationMin: item.durationMin,
-          }),
+        const queue = await getAllPendingSync();
+        if (queue.length === 0) {
+          set({ pendingSyncQueue: [], pendingOfflineLogs: [] });
+          return 0;
+        }
+
+        for (const item of queue) {
+          if (typeof navigator !== 'undefined' && !navigator.onLine) break;
+          try {
+            await get().apiFetch(item.endpoint, {
+              method: item.method,
+              body: JSON.stringify(item.payload),
+            });
+            await removePendingSync(item.id);
+            syncedCount += 1;
+          } catch {
+            await updatePendingSyncRetry(item.id, item.retryCount + 1);
+          }
+        }
+
+        const remaining = await getAllPendingSync();
+        set({
+          pendingSyncQueue: remaining,
+          pendingOfflineLogs: toLegacyWorkoutList(remaining),
+          lastOfflineSyncAt: syncedCount > 0 ? Date.now() : get().lastOfflineSyncAt,
         });
-        syncedCount += 1;
-      } catch {
-        remaining.push(item);
+        return syncedCount;
+      } finally {
+        set({ isSyncingOffline: false });
+        activeDrainPromise = null;
       }
-    }
-    writeOfflineQueue(remaining);
-    set({ pendingOfflineLogs: remaining });
-    return syncedCount;
+    })();
+
+    return activeDrainPromise;
   },
 
   cacheTodayWorkout: (data) => {
-    try {
-      localStorage.setItem(CACHED_WORKOUT_KEY, JSON.stringify(data));
-    } catch {
-      // ignore
-    }
+    void putCachedRecord('today_workout', data);
   },
 
   getCachedTodayWorkout: <T = unknown>() => {
-    try {
-      const raw = localStorage.getItem(CACHED_WORKOUT_KEY);
-      return raw ? (JSON.parse(raw) as T) : null;
-    } catch {
-      return null;
-    }
+    return getCachedRecordSync<T>('today_workout');
+  },
+
+  cacheAthleteSnapshot: async <T = unknown>(key: string, data: T) => {
+    await putCachedRecord(key, data);
+  },
+
+  getCachedAthleteSnapshot: async <T = unknown>(key: string) => {
+    return getCachedRecord<T>(key);
   },
 }));
+
+// Global browser connectivity listener: drain IndexedDB pending_sync_queue automatically on 'online'
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    const state = useTitanStore.getState();
+    void state.hydrateOfflineState().then(() => {
+      if (useTitanStore.getState().pendingSyncQueue.length > 0) {
+        void useTitanStore.getState().syncOfflineQueue();
+      }
+    });
+  });
+}

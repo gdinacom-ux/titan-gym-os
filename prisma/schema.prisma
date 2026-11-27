@@ -1,3 +1,12 @@
+// ============================================================================
+// TITAN GYM OS — Prisma Schema (PostgreSQL / Supabase)
+// Multi-tenant isolation:
+//   1. Application layer: every query in server.ts filters strictly by tenantId.
+//   2. Database layer: Row Level Security (RLS) policies defined in prisma/rls.sql
+//      cover Tenant, User, Program (WorkoutPlan), WorkoutLog (AthleteWorkout),
+//      AuditLog, Exercise, Measurement, MembershipPlan, Conversation & Message.
+// ============================================================================
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,140 +16,209 @@ datasource db {
 }
 
 model Tenant {
-  id             String   @id @default(uuid())
-  slug           String   @unique
-  brandName      String
-  shortName      String
-  logoUrl        String?
-  faviconUrl     String?
-  palette        Json
-  typography     String
-  customDomain   String?
-  phone          String?
-  contactEmail   String?
-  address        String?
-  timezone       String
-  currency       String
-  language       String
-  plan           String
-  status         String
-  trialEndsAt    DateTime?
-  config         Json
-  createdAt      DateTime @default(now())
-  
-  users          User[]
-  programs       Program[]
+  id              String           @id @default(uuid())
+  slug            String           @unique
+  brandName       String
+  shortName       String
+  logoUrl         String?
+  faviconUrl      String?
+  palette         Json
+  typography      String
+  customDomain    String?
+  phone           String?
+  contactEmail    String?
+  address         String?
+  timezone        String
+  currency        String
+  language        String
+  plan            String
+  status          String
+  trialEndsAt     DateTime?
+  config          Json
+  createdAt       DateTime         @default(now())
+
+  users           User[]
+  programs        Program[]
   membershipPlans MembershipPlan[]
 }
 
 model User {
-  id             String   @id @default(uuid())
-  tenantId       String
-  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  email          String   @unique
-  passwordHash   String
-  salt           String
-  role           String
-  name           String
-  avatarUrl      String?
-  active         Boolean  @default(true)
+  id                String        @id @default(uuid())
+  tenantId          String?
+  tenant            Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email             String        @unique
+  passwordHash      String
+  salt              String
+  role              String
+  name              String
+  avatarUrl         String?
+  active            Boolean       @default(true)
   assignedTrainerId String?
-  
-  // Usamos Json para los perfiles para no crear 20 tablas extra
-  athleteProfile Json?
-  trainerProfile Json?
-  
-  createdAt      DateTime @default(now())
 
-  // Relaciones
-  workoutLogs    WorkoutLog[]
-  measurements   Measurement[]
+  athleteProfile    Json?
+  trainerProfile    Json?
+
+  createdAt         DateTime      @default(now())
+
+  workoutLogs       WorkoutLog[]
+  measurements      Measurement[]
+
+  @@index([tenantId, role, active])
 }
 
 model Exercise {
-  id             String   @id @default(uuid())
-  tenantId       String? // null = global
-  name           String
-  muscleGroup    String
-  muscleGroupCode String
-  equipment      String
-  mediaUrl       String
-  mediaType      String
-  instructions   String
-  isGlobal       Boolean  @default(false)
-  createdById    String?
-  createdAt      DateTime @default(now())
+  id               String   @id @default(uuid())
+  tenantId         String?
+  name             String
+  muscleGroup      String
+  muscleGroupCode  String
+  equipment        String
+  mediaUrl         String
+  mediaType        String
+  instructions     String
+  isGlobal         Boolean  @default(false)
+  replacesGlobalId String?
+  createdById      String?
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId, isGlobal])
 }
 
 model Program {
-  id             String   @id @default(uuid())
-  tenantId       String
-  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name           String
-  description    String?
-  durationWeeks  Int
-  goal           String
+  id                 String   @id @default(uuid())
+  tenantId           String
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name               String
+  description        String?
+  durationWeeks      Int
+  goal               String
   assignedAthleteIds String[]
   createdByTrainerId String
-  weeks          Json // Guardamos toda la estructura de días y ejercicios aquí
-  updatedAt      DateTime @updatedAt
+  weeks              Json
+  updatedAt          DateTime @updatedAt
+
+  @@index([tenantId])
 }
 
 model WorkoutLog {
-  id             String   @id @default(uuid())
-  tenantId       String
-  athleteId      String
-  athlete        User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
-  programId      String
-  dayId          String
-  sessionName    String
-  date           String
+  id                       String   @id @default(uuid())
+  tenantId                 String
+  athleteId                String
+  athlete                  User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  programId                String
+  dayId                    String
+  sessionName              String
+  date                     String
   completedPrescriptionIds String[]
-  completed      Boolean
-  rpe            Float?
-  notes          String?
-  durationMin    Int?
-  synced         Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  completed                Boolean
+  rpe                      Float?
+  notes                    String?
+  durationMin              Int?
+  synced                   Boolean  @default(true)
+  createdAt                DateTime @default(now())
+
+  @@index([tenantId, completed, createdAt])
+  @@index([tenantId, date])
 }
 
 model Measurement {
-  id             String   @id @default(uuid())
-  tenantId       String
-  athleteId      String
-  athlete        User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
-  date           String
-  weightKg       Float
-  bodyFatPct     Float?
-  waistCm        Float?
-  createdAt      DateTime @default(now())
+  id         String   @id @default(uuid())
+  tenantId   String
+  athleteId  String
+  athlete    User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  date       String
+  weightKg   Float
+  bodyFatPct Float?
+  waistCm    Float?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, athleteId])
 }
 
 model MembershipPlan {
-  id             String   @id @default(uuid())
-  tenantId       String
-  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name           String
-  description    String?
-  price          Float
-  currency       String
-  billingCycle   String
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  description     String?
+  price           Float
+  currency        String
+  billingCycle    String
   sessionsPerWeek Int
-  benefits       String[]
-  active         Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  benefits        String[]
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([tenantId, active])
+}
+
+model SubscriptionPlan {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  audience     String
+  priceUsd     Float
+  billingCycle String
+  maxAthletes  Int
+  features     String[]
+  highlight    Boolean  @default(false)
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(1)
+  updatedAt    DateTime @updatedAt
+}
+
+model Conversation {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  participantIds     String[]
+  lastMessageAt      DateTime  @default(now())
+  lastMessagePreview String    @default("")
+  messages           Message[]
+
+  @@index([tenantId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  tenantId       String
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  receiverId     String
+  body           String
+  mediaUrl       String?
+  mediaKind      String?
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([tenantId, conversationId])
+}
+
+model RevokedRefreshToken {
+  jti       String   @id
+  revokedAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
 }
 
 model AuditLog {
-  id             String   @id @default(uuid())
-  tenantId       String
-  userId         String
-  userEmail      String
-  action         String
-  entity         String
-  entityId       String
-  metadata       Json?
-  ip             String?
-  timestamp      DateTime @default(now())
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  userEmail String
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  ip        String?
+  timestamp DateTime @default(now())
+
+  @@index([tenantId, timestamp])
 }

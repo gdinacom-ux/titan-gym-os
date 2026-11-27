@@ -47,9 +47,13 @@ export const AthleteApp: React.FC = () => {
   const setUser = useTitanStore((s) => s.setUser);
   const logout = useTitanStore((s) => s.logout);
   const lastProgramUpdateAt = useTitanStore((s) => s.lastProgramUpdateAt);
+  const lastOfflineSyncAt = useTitanStore((s) => s.lastOfflineSyncAt);
   const queueOfflineWorkout = useTitanStore((s) => s.queueOfflineWorkout);
+  const enqueueOfflineAction = useTitanStore((s) => s.enqueueOfflineAction);
   const cacheTodayWorkout = useTitanStore((s) => s.cacheTodayWorkout);
   const getCachedTodayWorkout = useTitanStore((s) => s.getCachedTodayWorkout);
+  const cacheAthleteSnapshot = useTitanStore((s) => s.cacheAthleteSnapshot);
+  const getCachedAthleteSnapshot = useTitanStore((s) => s.getCachedAthleteSnapshot);
 
   const [tab, setTab] = useState<AthleteTab>('hoy');
   const [focusedMode, setFocusedMode] = useState(false);
@@ -113,6 +117,11 @@ export const AthleteApp: React.FC = () => {
       ]);
       setTodayData(todayRes);
       cacheTodayWorkout(todayRes);
+      void Promise.all([
+        cacheAthleteSnapshot('exercises_catalog', exRes.exercises),
+        cacheAthleteSnapshot('workout_logs', logsRes.logs),
+        cacheAthleteSnapshot('measurements', msRes.measurements),
+      ]);
       if (todayRes.todayLog) {
         setCompletedIds(todayRes.todayLog.completedPrescriptionIds || []);
         if (todayRes.todayLog.rpe) setRpe(todayRes.todayLog.rpe);
@@ -123,14 +132,22 @@ export const AthleteApp: React.FC = () => {
       setMeasurements(msRes.measurements);
       setLeaderboard(lbRes);
     } catch {
-      const cached = getCachedTodayWorkout<TodayWorkoutResponse>();
-      if (cached) setTodayData(cached);
+      const [cachedToday, cachedEx, cachedLogs, cachedMs] = await Promise.all([
+        getCachedAthleteSnapshot<TodayWorkoutResponse>('today_workout'),
+        getCachedAthleteSnapshot<Exercise[]>('exercises_catalog'),
+        getCachedAthleteSnapshot<WorkoutLog[]>('workout_logs'),
+        getCachedAthleteSnapshot<Measurement[]>('measurements'),
+      ]);
+      if (cachedToday) setTodayData(cachedToday);
+      if (cachedEx) setExercises(cachedEx);
+      if (cachedLogs) setLogs(cachedLogs);
+      if (cachedMs) setMeasurements(cachedMs);
     }
-  }, [apiFetch, cacheTodayWorkout, getCachedTodayWorkout]);
+  }, [apiFetch, cacheTodayWorkout, cacheAthleteSnapshot, getCachedAthleteSnapshot]);
 
   useEffect(() => {
     void loadAll();
-  }, [loadAll, lastProgramUpdateAt]);
+  }, [loadAll, lastProgramUpdateAt, lastOfflineSyncAt]);
 
   const exerciseMap = useMemo(() => {
     const m = new Map<string, Exercise>();
@@ -201,14 +218,26 @@ export const AthleteApp: React.FC = () => {
     const w = parseFloat(newWeight);
     const f = parseFloat(newFat);
     if (Number.isNaN(w) || Number.isNaN(f)) return;
+    const measurementDate = newDate || new Date().toISOString().slice(0, 10);
+    const body = { date: measurementDate, weightKg: w, bodyFatPct: f };
+
+    if (!navigator.onLine) {
+      await enqueueOfflineAction({
+        endpoint: editingMeasurementId ? `/api/measurements/${editingMeasurementId}` : '/api/measurements',
+        method: editingMeasurementId ? 'PATCH' : 'POST',
+        kind: 'measurement',
+        dedupeKey: editingMeasurementId ? `measurement:${editingMeasurementId}` : `measurement:${measurementDate}`,
+        payload: body,
+      });
+      setStatusNotice('Medición guardada en IndexedDB. Se sincronizará al recuperar conexión.');
+      setEditingMeasurementId(null);
+      return;
+    }
+
     if (editingMeasurementId) {
       const res = await apiFetch<{ measurement: Measurement }>(`/api/measurements/${editingMeasurementId}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          date: newDate,
-          weightKg: w,
-          bodyFatPct: f,
-        }),
+        body: JSON.stringify(body),
       });
       setMeasurements((prev) =>
         prev
@@ -220,11 +249,7 @@ export const AthleteApp: React.FC = () => {
     } else {
       const res = await apiFetch<{ measurement: Measurement }>('/api/measurements', {
         method: 'POST',
-        body: JSON.stringify({
-          date: newDate || new Date().toISOString().slice(0, 10),
-          weightKg: w,
-          bodyFatPct: f,
-        }),
+        body: JSON.stringify(body),
       });
       setMeasurements((prev) => [...prev, res.measurement].sort((a, b) => a.date.localeCompare(b.date)));
       setStatusNotice('Medición registrada.');

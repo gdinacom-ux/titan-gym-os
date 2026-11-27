@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, CreditCard, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BarChart3, Building2, CreditCard, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AnalyticsOverviewPanel } from '../components/AnalyticsOverviewPanel';
 import { BrandHeader } from '../components/BrandHeader';
 import { useTitanStore } from '../store/useTitanStore';
 import type { PlanTier, SubscriptionPlan, SuperAdminMetrics, TenantStatus } from '../types/titan';
 
-type SuperAdminTab = 'tenants' | 'plans';
+type SuperAdminTab = 'tenants' | 'analytics' | 'plans';
 
 export const SuperAdminDashboard: React.FC = () => {
   const apiFetch = useTitanStore((s) => s.apiFetch);
@@ -194,6 +195,16 @@ export const SuperAdminDashboard: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setTab('analytics')}
+            className={`inline-flex items-center gap-2 px-4 min-h-[42px] rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+              tab === 'analytics' ? 'bg-amber-500 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            <span>Métricas &amp; Rendimiento</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('plans')}
             className={`inline-flex items-center gap-2 px-4 min-h-[42px] rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
               tab === 'plans' ? 'bg-amber-500 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-white hover:bg-white/5'
@@ -216,6 +227,8 @@ export const SuperAdminDashboard: React.FC = () => {
             <button type="button" onClick={() => setError('')} className="underline">Cerrar</button>
           </div>
         )}
+
+        {tab === 'analytics' && <AnalyticsOverviewPanel expectedScope="super_admin" />}
 
         {tab === 'tenants' && metrics && (
           <>

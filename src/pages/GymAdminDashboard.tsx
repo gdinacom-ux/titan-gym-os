@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  BarChart3,
   CreditCard,
   Download,
   Dumbbell,
@@ -18,6 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AnalyticsOverviewPanel } from '../components/AnalyticsOverviewPanel';
 import { BrandHeader } from '../components/BrandHeader';
 import { ChatPanel } from '../components/ChatPanel';
 import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
@@ -29,7 +31,7 @@ import { uploadImageFile } from '../lib/uploadImage';
 import { useTitanStore } from '../store/useTitanStore';
 import type { AuditLog, Exercise, MembershipPlan, Program, Role, Tenant, User } from '../types/titan';
 
-type AdminSection = 'dashboard' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
+type AdminSection = 'dashboard' | 'analytics' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
 
 interface DashboardPayload {
   kpis: {
@@ -487,6 +489,7 @@ export const GymAdminDashboard: React.FC = () => {
 
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }>; hideForStaff?: boolean }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'analytics', label: 'Métricas & Rendimiento', icon: BarChart3, hideForStaff: true },
     { id: 'athletes', label: 'Atletas y Staff', icon: Users },
     { id: 'plans', label: 'Planes', icon: CreditCard, hideForStaff: true },
     { id: 'programs', label: 'Programas', icon: Dumbbell, hideForStaff: true },
@@ -559,6 +562,11 @@ export const GymAdminDashboard: React.FC = () => {
               <span>{error}</span>
               <button type="button" onClick={() => setError('')} className="underline">Cerrar</button>
             </div>
+          )}
+
+          {/* MÉTRICAS & RENDIMIENTO */}
+          {section === 'analytics' && !isStaff && (
+            <AnalyticsOverviewPanel expectedScope="gym_admin" />
           )}
 
           {/* DASHBOARD */}

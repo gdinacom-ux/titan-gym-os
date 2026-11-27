@@ -58,29 +58,40 @@ export const TrainerDashboard: React.FC = () => {
   const [dayType, setDayType] = useState<ProgramDay['type']>('fuerza');
 
   const loadData = useCallback(async () => {
-    const [uRes, pRes, eRes, lRes] = await Promise.all([
-      apiFetch<{ users: User[] }>('/api/users'),
-      apiFetch<{ programs: Program[] }>('/api/programs'),
-      apiFetch<{ exercises: Exercise[] }>('/api/exercises'),
-      apiFetch<{ logs: WorkoutLog[] }>('/api/workouts/logs'),
-    ]);
-    const myAthletes = uRes.users.filter((u) => u.role === 'athlete');
-    setAthletes(myAthletes);
-    if (!selectedAthlete && myAthletes.length > 0) {
-      setSelectedAthlete(myAthletes[0]);
-      setPrivateNotes(myAthletes[0].athleteProfile?.privateCoachNotes || '');
-      setAthleteGoal(myAthletes[0].athleteProfile?.goal || '');
-      setAthleteInjuries(myAthletes[0].athleteProfile?.injuries || '');
+    try {
+      const [uRes, pRes, eRes, lRes] = await Promise.all([
+        apiFetch<{ users?: User[] }>('/api/users'),
+        apiFetch<{ programs?: Program[] }>('/api/programs'),
+        apiFetch<{ exercises?: Exercise[] }>('/api/exercises'),
+        apiFetch<{ logs?: WorkoutLog[] }>('/api/workouts/logs'),
+      ]);
+      const usersList = Array.isArray(uRes?.users) ? uRes.users.filter((u): u is User => Boolean(u && u.id)) : [];
+      const programsList = Array.isArray(pRes?.programs) ? pRes.programs.filter((p): p is Program => Boolean(p && p.id)) : [];
+      const exercisesList = Array.isArray(eRes?.exercises)
+        ? eRes.exercises.filter((ex): ex is Exercise => Boolean(ex && ex.id && typeof ex.name === 'string'))
+        : [];
+      const logsList = Array.isArray(lRes?.logs) ? lRes.logs : [];
+
+      const myAthletes = usersList.filter((u) => u.role === 'athlete');
+      setAthletes(myAthletes);
+      if (!selectedAthlete && myAthletes.length > 0) {
+        setSelectedAthlete(myAthletes[0]);
+        setPrivateNotes(myAthletes[0].athleteProfile?.privateCoachNotes || '');
+        setAthleteGoal(myAthletes[0].athleteProfile?.goal || '');
+        setAthleteInjuries(myAthletes[0].athleteProfile?.injuries || '');
+      }
+      setPrograms(programsList);
+      if (!activeProgramId && programsList.length > 0) {
+        setActiveProgramId(programsList[0].id);
+      }
+      setExercises(exercisesList);
+      if (exercisesList.length > 0 && !exercisesList.some((ex) => ex.id === newExId)) {
+        setNewExId(exercisesList[0].id);
+      }
+      setLogs(logsList);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los datos del panel.');
     }
-    setPrograms(pRes.programs);
-    if (!activeProgramId && pRes.programs.length > 0) {
-      setActiveProgramId(pRes.programs[0].id);
-    }
-    setExercises(eRes.exercises);
-    if (eRes.exercises.length > 0 && !eRes.exercises.some((ex) => ex.id === newExId)) {
-      setNewExId(eRes.exercises[0].id);
-    }
-    setLogs(lRes.logs);
   }, [apiFetch, selectedAthlete, activeProgramId, newExId]);
 
   useEffect(() => {

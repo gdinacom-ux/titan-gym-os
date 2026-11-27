@@ -1,7 +1,6 @@
 import express, { NextFunction, Request, Response } from 'express';
 import http from 'http';
 import crypto from 'crypto';
-import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import cookieParser from 'cookie-parser';
@@ -24,6 +23,8 @@ import {
   issueAccessToken,
   issueRefreshToken,
   loadDb,
+  pgPool,
+  prisma,
   recordLoginFailure,
   sanitizeUser,
   saveDb,
@@ -31,6 +32,8 @@ import {
   verifyRefreshToken,
   type JwtPayload,
 } from './src/server/dbStore.ts';
+import { uploadToSupabaseStorage, validateImageMagicBytes } from './src/server/storage.ts';
+import { sendPasswordResetEmail } from './src/server/mailer.ts';
 import { hashPassword, verifyPassword, type StoredUserRecord } from './src/server/seedData.ts';
 import type {
   Exercise,
@@ -65,9 +68,7 @@ function toWinAnsiSafe(text: string): string {
 }
 
 function getClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
-  return req.socket.remoteAddress || '127.0.0.1';
+  return req.ip || req.socket.remoteAddress || '127.0.0.1';
 }
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -119,10 +120,16 @@ function getIsoDayOfWeek(): number {
 async function startServer() {
   loadDb();
 
+  const isProd = process.env.NODE_ENV === 'production';
   const app = express();
+  app.set('trust proxy', 1);
+
   const server = http.createServer(app);
   const io = new SocketIOServer(server, {
-    cors: { origin: true, credentials: true },
+    cors: {
+      origin: isProd && process.env.APP_URL ? [process.env.APP_URL] : true,
+      credentials: true,
+    },
   });
 
   // Security headers (Helmet-style OWASP hardening)
@@ -131,29 +138,29 @@ async function startServer() {
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
-  app.use(express.json({ limit: '25mb' }));
+  // DoS payload protection: 2 MB global default; 15 MB reserved exclusively for media uploads
+  const defaultJsonParser = express.json({ limit: '2mb' });
+  const uploadJsonParser = express.json({ limit: '15mb' });
+  const LARGE_UPLOAD_PATHS = new Set(['/api/uploads/image', '/api/exercises/bulk-item']);
+  app.use((req, res, next) => {
+    if (LARGE_UPLOAD_PATHS.has(req.path)) {
+      return next();
+    }
+    return defaultJsonParser(req, res, next);
+  });
   app.use(cookieParser());
-
-  const UPLOADS_DIR = path.resolve(__dirname, '.data/uploads');
-  const GIF_UPLOADS_DIR = path.join(UPLOADS_DIR, 'gifs');
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(GIF_UPLOADS_DIR)) {
-    fs.mkdirSync(GIF_UPLOADS_DIR, { recursive: true });
-  }
-  app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
 
   const BULK_MAX_FILES = Number(process.env.BULK_GIF_MAX_FILES || 50);
   const BULK_MAX_GIF_BYTES = Number(process.env.BULK_GIF_MAX_BYTES || 5 * 1024 * 1024);
 
   function isValidGifMagicBytes(buf: Buffer): boolean {
-    if (buf.length < 6) return false;
-    const header = buf.subarray(0, 6).toString('ascii');
-    return header === 'GIF87a' || header === 'GIF89a';
+    return validateImageMagicBytes(buf, ['gif']) !== null;
   }
 
   async function storeGifAsset(params: {
@@ -161,91 +168,94 @@ async function startServer() {
     filename: string;
     tenantId: string;
   }): Promise<string> {
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-    const apiKey = process.env.CLOUDINARY_API_KEY;
-    const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-    if (cloudName && apiKey && apiSecret) {
-      const timestamp = Math.floor(Date.now() / 1000);
-      const folder = `titan-gym/${params.tenantId}/exercises`;
-      const signStr = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-      const signature = crypto.createHash('sha1').update(signStr).digest('hex');
-
-      const form = new FormData();
-      const blob = new Blob([new Uint8Array(params.rawBuffer)], { type: 'image/gif' });
-      form.append('file', blob, params.filename || 'exercise.gif');
-      form.append('api_key', apiKey);
-      form.append('timestamp', String(timestamp));
-      form.append('folder', folder);
-      form.append('signature', signature);
-
-      const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-        method: 'POST',
-        body: form,
-      });
-      if (!uploadRes.ok) {
-        const errText = await uploadRes.text();
-        throw new Error(`Error al subir a Cloudinary (${uploadRes.status}): ${errText.slice(0, 140)}`);
-      }
-      const data = (await uploadRes.json()) as { secure_url?: string; url?: string };
-      if (!data.secure_url && !data.url) {
-        throw new Error('Cloudinary no devolvió una URL válida.');
-      }
-      return data.secure_url || data.url!;
-    }
-
-    const fileName = `gif-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.gif`;
-    fs.writeFileSync(path.join(GIF_UPLOADS_DIR, fileName), params.rawBuffer);
-    return `/uploads/gifs/${fileName}`;
+    return uploadToSupabaseStorage({
+      buffer: params.rawBuffer,
+      contentType: 'image/gif',
+      folder: `${params.tenantId}/exercises`,
+      extension: 'gif',
+    });
   }
 
-  app.post('/api/uploads/image', requireAuth, requireRoles('super_admin', 'gym_admin', 'trainer'), async (req: AuthedRequest, res) => {
-    const schema = z.object({
-      dataUrl: z.string().min(20),
-      filename: z.string().max(180).optional(),
-    });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: 'Archivo de imagen inválido.' });
-    }
-
-    const match = parsed.data.dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
-    if (!match) {
-      return res.status(400).json({ error: 'Formato no soportado. Usa PNG, JPG, WEBP o GIF.' });
-    }
-
-    const mimeExt = match[1].toLowerCase();
-    const rawBuffer = Buffer.from(match[2], 'base64');
-    if (rawBuffer.length > 10 * 1024 * 1024) {
-      return res.status(413).json({ error: 'La imagen supera el límite permitido de 10 MB.' });
-    }
-
-    const id = `img-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-    if (mimeExt === 'gif') {
-      if (!isValidGifMagicBytes(rawBuffer)) {
-        return res.status(400).json({ error: 'El archivo no tiene cabecera GIF válida.' });
+  app.post(
+    '/api/uploads/image',
+    uploadJsonParser,
+    requireAuth,
+    requireRoles('super_admin', 'gym_admin', 'trainer'),
+    async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        dataUrl: z.string().min(20),
+        filename: z.string().max(180).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Archivo de imagen inválido.' });
       }
-      const fileName = `${id}.gif`;
-      fs.writeFileSync(path.join(UPLOADS_DIR, fileName), rawBuffer);
-      return res.status(201).json({ url: `/uploads/${fileName}` });
-    }
 
-    try {
-      const optimized = await sharp(rawBuffer)
-        .rotate()
-        .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 86 })
-        .toBuffer();
-      const fileName = `${id}.webp`;
-      fs.writeFileSync(path.join(UPLOADS_DIR, fileName), optimized);
-      return res.status(201).json({ url: `/uploads/${fileName}` });
-    } catch {
-      const fallbackExt = mimeExt === 'jpeg' ? 'jpg' : mimeExt;
-      const fileName = `${id}.${fallbackExt}`;
-      fs.writeFileSync(path.join(UPLOADS_DIR, fileName), rawBuffer);
-      return res.status(201).json({ url: `/uploads/${fileName}` });
-    }
-  });
+      const match = parsed.data.dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+      if (!match) {
+        return res.status(400).json({ error: 'Formato no soportado. Usa PNG, JPG, WEBP o GIF.' });
+      }
+
+      const declaredExt = match[1].toLowerCase();
+      const rawBuffer = Buffer.from(match[2], 'base64');
+      if (rawBuffer.length > 10 * 1024 * 1024) {
+        return res.status(413).json({ error: 'La imagen supera el límite permitido de 10 MB.' });
+      }
+
+      // Binary Magic Bytes verification (prevents spoofed/corrupt payloads)
+      const detectedSig = validateImageMagicBytes(rawBuffer, ['png', 'jpeg', 'webp', 'gif']);
+      if (!detectedSig) {
+        return res.status(400).json({
+          error: 'Firma binaria inválida: el archivo no corresponde a una imagen PNG, JPEG, WEBP o GIF auténtica.',
+        });
+      }
+      const normalizedDeclared = declaredExt === 'jpg' ? 'jpeg' : declaredExt;
+      if (detectedSig.format !== normalizedDeclared) {
+        return res.status(400).json({
+          error: `El contenido binario (${detectedSig.format.toUpperCase()}) no coincide con el formato declarado (${normalizedDeclared.toUpperCase()}).`,
+        });
+      }
+
+      const folder = `${req.auth!.tenantId}/media`;
+      try {
+        if (detectedSig.format === 'gif') {
+          const url = await uploadToSupabaseStorage({
+            buffer: rawBuffer,
+            contentType: 'image/gif',
+            folder,
+            extension: 'gif',
+          });
+          return res.status(201).json({ url });
+        }
+
+        try {
+          const optimized = await sharp(rawBuffer)
+            .rotate()
+            .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 86 })
+            .toBuffer();
+          const url = await uploadToSupabaseStorage({
+            buffer: optimized,
+            contentType: 'image/webp',
+            folder,
+            extension: 'webp',
+          });
+          return res.status(201).json({ url });
+        } catch {
+          const url = await uploadToSupabaseStorage({
+            buffer: rawBuffer,
+            contentType: detectedSig.contentType,
+            folder,
+            extension: detectedSig.extension,
+          });
+          return res.status(201).json({ url });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Error al subir la imagen a Supabase Storage.';
+        return res.status(502).json({ error: msg });
+      }
+    },
+  );
 
   // --- Socket.IO Real-Time Hub ---
   io.use((socket, next) => {
@@ -330,8 +340,22 @@ async function startServer() {
   });
 
   // --- Health & Public Directory ---
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'TITAN GYM OS', timestamp: new Date().toISOString() });
+  app.get('/api/health', async (_req, res) => {
+    try {
+      if (process.env.DATABASE_URL) {
+        await prisma.$queryRaw`SELECT 1`;
+        return res.json({ ok: true, db: 'connected', service: 'TITAN GYM OS', timestamp: new Date().toISOString() });
+      }
+      return res.json({ ok: true, db: 'local', service: 'TITAN GYM OS', timestamp: new Date().toISOString() });
+    } catch (err) {
+      return res.status(503).json({
+        ok: false,
+        db: 'disconnected',
+        service: 'TITAN GYM OS',
+        error: err instanceof Error ? err.message : 'Database healthcheck failed',
+        timestamp: new Date().toISOString(),
+      });
+    }
   });
 
   app.get('/api/public/tenants', (_req, res) => {
@@ -437,7 +461,8 @@ async function startServer() {
     res.cookie(REFRESH_COOKIE, refreshToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: isProd,
+      path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -487,7 +512,7 @@ async function startServer() {
         saveDb(db);
       }
     }
-    res.clearCookie(REFRESH_COOKIE);
+    res.clearCookie(REFRESH_COOKIE, { path: '/' });
     return res.json({ ok: true });
   });
 
@@ -502,7 +527,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/forgot-password', (req, res) => {
+  app.post('/api/auth/forgot-password', async (req, res) => {
     const schema = z.object({ email: z.string().email() });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Correo inválido.' });
@@ -521,9 +546,28 @@ async function startServer() {
       used: false,
     });
     saveDb(db);
+
+    const tenant = db.tenants.find((t) => t.id === user.tenantId);
+    const configuredBase = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    const fallbackOrigin = `${req.protocol}://${req.get('host') || `localhost:${PORT}`}`;
+    const baseUrl = configuredBase || fallbackOrigin;
+    const resetUrl = `${baseUrl}/login?resetToken=${encodeURIComponent(rawToken)}`;
+
+    try {
+      await sendPasswordResetEmail({
+        to: user.email,
+        userName: user.name,
+        brandName: tenant?.brandName || 'TITAN GYM OS',
+        resetUrl,
+        expiresMinutes: 15,
+      });
+    } catch (mailErr) {
+      console.error('[MAILER] Password reset email failed:', mailErr instanceof Error ? mailErr.message : mailErr);
+    }
+
     return res.json({
-      message: 'Token de recuperación generado (un solo uso, expira en 15 minutos).',
-      demoResetToken: rawToken,
+      message: 'Si el correo existe, enviamos un enlace de recuperación de un solo uso (expira en 15 minutos).',
+      ...(isProd ? {} : { demoResetToken: rawToken }),
     });
   });
 
@@ -674,7 +718,8 @@ async function startServer() {
     res.cookie(REFRESH_COOKIE, refreshToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: isProd,
+      path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -683,70 +728,6 @@ async function startServer() {
       user: sanitizeUser(adminUser),
       tenant: newTenant,
     });
-  });
-
-  // Google Sign-In bridge (maps Firebase authenticated email to tenant athlete or creates athlete in selected gym)
-  app.post('/api/auth/google-bridge', (req, res) => {
-    const schema = z.object({
-      email: z.string().email(),
-      name: z.string().min(1).max(100),
-      tenantSlug: z.string().default('the-bullet-fit'),
-    });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'Datos de Google inválidos.' });
-
-    const db = loadDb();
-    const email = parsed.data.email.toLowerCase();
-    let user = db.users.find((u) => u.email.toLowerCase() === email);
-    let tenant = user ? db.tenants.find((t) => t.id === user!.tenantId) : db.tenants.find((t) => t.slug === parsed.data.tenantSlug);
-    if (!tenant) tenant = db.tenants[0];
-
-    if (!user) {
-      const coach = db.users.find((u) => u.tenantId === tenant!.id && u.role === 'trainer');
-      const salt = crypto.randomBytes(16).toString('hex');
-      user = {
-        id: `usr-g-${Date.now()}`,
-        tenantId: tenant.id,
-        email,
-        role: 'athlete',
-        name: parsed.data.name,
-        avatarUrl: '/src/assets/images/exercise_barbell_squat_1795133652464.jpg',
-        active: true,
-        assignedTrainerId: coach?.id,
-        athleteProfile: {
-          age: 28,
-          weightKg: 74,
-          heightCm: 175,
-          goal: 'Fuerza y acondicionamiento general',
-          injuries: 'Ninguna',
-          level: 'intermediate',
-          privateCoachNotes: 'Registro vía Google Sign-In.',
-          leaderboardOptIn: true,
-          consentProgressPhotos: false,
-          membershipStatus: 'active',
-          lastActiveAt: new Date().toISOString(),
-        },
-        createdAt: new Date().toISOString(),
-        salt,
-        passwordHash: hashPassword(crypto.randomBytes(16).toString('hex'), salt),
-      };
-      db.users.push(user);
-      const defaultProgram = db.programs.find((p) => p.tenantId === tenant!.id);
-      if (defaultProgram && !defaultProgram.assignedAthleteIds.includes(user.id)) {
-        defaultProgram.assignedAthleteIds.push(user.id);
-      }
-      saveDb(db);
-    }
-
-    const accessToken = issueAccessToken(user);
-    const refreshToken = issueRefreshToken(user);
-    res.cookie(REFRESH_COOKIE, refreshToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-    return res.json({ accessToken, user: sanitizeUser(user), tenant });
   });
 
   // --- Tenant Branding & Settings ---
@@ -1483,7 +1464,7 @@ async function startServer() {
     return res.status(201).json({ exercise: created });
   });
 
-  app.post('/api/exercises/bulk-item', requireAuth, requireRoles('gym_admin', 'trainer', 'super_admin'), async (req: AuthedRequest, res) => {
+  app.post('/api/exercises/bulk-item', uploadJsonParser, requireAuth, requireRoles('gym_admin', 'trainer', 'super_admin'), async (req: AuthedRequest, res) => {
     const schema = z.object({
       name: z.string().trim().min(2, 'Nombre de ejercicio muy corto.').max(120),
       muscleGroupCode: z.enum(GRUPO_MUSCULAR_VALUES),
@@ -1587,6 +1568,7 @@ async function startServer() {
     // Check duplicate exercise name in target tenant (or global scope)
     const normalizedName = name.trim().toLowerCase();
     const existingDuplicate = db.exercises.find((e) => {
+      if (!e || typeof e.name !== 'string') return false;
       const sameScope = isGlobal ? e.isGlobal : e.tenantId === tenantId && !e.isGlobal && !e.replacesGlobalId;
       return sameScope && e.name.trim().toLowerCase() === normalizedName;
     });
@@ -1654,6 +1636,7 @@ async function startServer() {
       while (
         db.exercises.some(
           (e) =>
+            Boolean(e && typeof e.name === 'string') &&
             (isGlobal ? e.isGlobal : e.tenantId === tenantId) &&
             e.name.trim().toLowerCase() === `${finalName} (${counter})`.toLowerCase(),
         )
@@ -2378,6 +2361,395 @@ async function startServer() {
     });
   });
 
+  app.get('/api/analytics/overview', requireAuth, requireRoles('super_admin', 'gym_admin'), async (req: AuthedRequest, res) => {
+    const me = req.currentUser!;
+    const now = new Date();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * dayMs);
+    const sixtyDaysAgo = new Date(now.getTime() - 60 * dayMs);
+    const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().slice(0, 10);
+    const sixtyDaysAgoStr = sixtyDaysAgo.toISOString().slice(0, 10);
+
+    const calcDeltaPct = (current: number, previous: number): number => {
+      if (previous === 0) return current > 0 ? 100 : 0;
+      return Math.round(((current - previous) / previous) * 100);
+    };
+
+    const buildLast14DaysSeries = (completedDates: string[]) => {
+      const counts = new Map<string, number>();
+      completedDates.forEach((d) => {
+        const key = (d || '').slice(0, 10);
+        if (key) counts.set(key, (counts.get(key) || 0) + 1);
+      });
+      const result: Array<{ date: string; label: string; completed: number }> = [];
+      for (let i = 13; i >= 0; i -= 1) {
+        const dt = new Date(now.getTime() - i * dayMs);
+        const iso = dt.toISOString().slice(0, 10);
+        const label = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        result.push({ date: iso, label, completed: counts.get(iso) || 0 });
+      }
+      return result;
+    };
+
+    const buildWeeklyTrend = (completedDates: string[], activeAthleteCount: number) => {
+      const weeks: Array<{ label: string; sessions: number; attendancePct: number }> = [];
+      const targetPerAthlete = 3; // 3 sessions/week benchmark
+      for (let w = 3; w >= 0; w -= 1) {
+        const end = new Date(now.getTime() - w * 7 * dayMs);
+        const start = new Date(end.getTime() - 7 * dayMs);
+        const startStr = start.toISOString().slice(0, 10);
+        const endStr = end.toISOString().slice(0, 10);
+        const sessions = completedDates.filter((d) => {
+          const k = (d || '').slice(0, 10);
+          return k > startStr && k <= endStr;
+        }).length;
+        const denom = Math.max(1, activeAthleteCount * targetPerAthlete);
+        const attendancePct = activeAthleteCount > 0 ? Math.min(100, Math.round((sessions / denom) * 100)) : 0;
+        weeks.push({
+          label: w === 0 ? 'Esta sem.' : `Sem -${w}`,
+          sessions,
+          attendancePct,
+        });
+      }
+      return weeks;
+    };
+
+    if (me.role === 'gym_admin') {
+      const tenantId = req.auth!.tenantId;
+
+      // Primary path: Prisma aggregated queries scoped strictly by tenantId
+      if (process.env.DATABASE_URL) {
+        try {
+          const [totalAthletes, activeAthletes, totalTrainers, workoutsLast30Days, workoutsPrev30Days, recentLogs, tenantPlans, athleteProfiles] =
+            await Promise.all([
+              prisma.user.count({ where: { tenantId, role: 'athlete' } }),
+              prisma.user.count({ where: { tenantId, role: 'athlete', active: true } }),
+              prisma.user.count({ where: { tenantId, role: 'trainer', active: true } }),
+              prisma.workoutLog.count({
+                where: { tenantId, completed: true, date: { gte: thirtyDaysAgoStr } },
+              }),
+              prisma.workoutLog.count({
+                where: { tenantId, completed: true, date: { gte: sixtyDaysAgoStr, lt: thirtyDaysAgoStr } },
+              }),
+              prisma.workoutLog.findMany({
+                where: { tenantId, completed: true, date: { gte: thirtyDaysAgoStr } },
+                select: { date: true },
+              }),
+              prisma.membershipPlan.findMany({
+                where: { tenantId },
+                select: { id: true, name: true, price: true, billingCycle: true },
+              }),
+              prisma.user.findMany({
+                where: { tenantId, role: 'athlete' },
+                select: { athleteProfile: true },
+              }),
+            ]);
+
+          if (totalAthletes > 0 || totalTrainers > 0 || tenantPlans.length > 0) {
+            const completedDates = recentLogs.map((l) => l.date);
+            const weeklyTrend = buildWeeklyTrend(completedDates, activeAthletes);
+            const currentWeekPct = weeklyTrend[weeklyTrend.length - 1]?.attendancePct ?? 0;
+            const prevWeekPct = weeklyTrend[weeklyTrend.length - 2]?.attendancePct ?? 0;
+
+            const planMap = new Map(tenantPlans.map((p) => [p.id, p]));
+            const countsByPlan = new Map<string, number>();
+            athleteProfiles.forEach((u) => {
+              const prof = (u.athleteProfile || {}) as { membershipPlanId?: string };
+              const pid = prof.membershipPlanId && planMap.has(prof.membershipPlanId) ? prof.membershipPlanId : 'unassigned';
+              countsByPlan.set(pid, (countsByPlan.get(pid) || 0) + 1);
+            });
+
+            const planDistribution = Array.from(countsByPlan.entries())
+              .map(([planId, athleteCount]) => {
+                const plan = planMap.get(planId);
+                const monthlyEq = !plan
+                  ? 0
+                  : plan.billingCycle === 'anual'
+                    ? Math.round(plan.price / 12)
+                    : plan.billingCycle === 'trimestral'
+                      ? Math.round(plan.price / 3)
+                      : plan.price;
+                return {
+                  planId,
+                  planName: plan ? plan.name : 'Sin plan asignado',
+                  athleteCount,
+                  sharePct: totalAthletes > 0 ? Math.round((athleteCount / totalAthletes) * 100) : 0,
+                  estimatedMrr: athleteCount * monthlyEq,
+                };
+              })
+              .sort((a, b) => b.athleteCount - a.athleteCount);
+
+            return res.json({
+              scope: 'gym_admin',
+              source: 'prisma',
+              generatedAt: now.toISOString(),
+              kpis: {
+                activeAthletes,
+                totalAthletes,
+                activeAthletesPct: totalAthletes > 0 ? Math.round((activeAthletes / totalAthletes) * 100) : 0,
+                totalTrainers,
+                workoutsLast30Days,
+                workoutsPrev30Days,
+                workoutsDeltaPct: calcDeltaPct(workoutsLast30Days, workoutsPrev30Days),
+                weeklyAttendanceRatePct: currentWeekPct,
+                weeklyAttendanceDeltaPct: currentWeekPct - prevWeekPct,
+              },
+              planDistribution,
+              weeklyAttendanceTrend: weeklyTrend,
+              dailyActivityLast14Days: buildLast14DaysSeries(completedDates),
+            });
+          }
+        } catch {
+          // Fall through cleanly to local store if Postgres tables are not yet seeded
+        }
+      }
+
+      // Fallback: local JSON store strictly filtered by tenantId
+      const db = loadDb();
+      const athletes = db.users.filter((u) => u.tenantId === tenantId && u.role === 'athlete');
+      const activeAthletes = athletes.filter((a) => a.active).length;
+      const totalAthletes = athletes.length;
+      const totalTrainers = db.users.filter((u) => u.tenantId === tenantId && u.role === 'trainer' && u.active).length;
+      const tenantLogs = db.workoutLogs.filter((l) => l.tenantId === tenantId && l.completed);
+      const recentCompleted = tenantLogs.filter((l) => (l.date || '').slice(0, 10) >= thirtyDaysAgoStr);
+      const prevCompleted = tenantLogs.filter((l) => {
+        const d = (l.date || '').slice(0, 10);
+        return d >= sixtyDaysAgoStr && d < thirtyDaysAgoStr;
+      });
+      const completedDates = recentCompleted.map((l) => l.date);
+      const weeklyTrend = buildWeeklyTrend(completedDates, activeAthletes);
+      const currentWeekPct = weeklyTrend[weeklyTrend.length - 1]?.attendancePct ?? 0;
+      const prevWeekPct = weeklyTrend[weeklyTrend.length - 2]?.attendancePct ?? 0;
+
+      const tenantPlans = db.membershipPlans.filter((p) => p.tenantId === tenantId);
+      const planMap = new Map(tenantPlans.map((p) => [p.id, p]));
+      const countsByPlan = new Map<string, number>();
+      athletes.forEach((a) => {
+        const pid = a.athleteProfile?.membershipPlanId && planMap.has(a.athleteProfile.membershipPlanId)
+          ? a.athleteProfile.membershipPlanId
+          : 'unassigned';
+        countsByPlan.set(pid, (countsByPlan.get(pid) || 0) + 1);
+      });
+
+      const planDistribution = Array.from(countsByPlan.entries())
+        .map(([planId, athleteCount]) => {
+          const plan = planMap.get(planId);
+          const monthlyEq = !plan
+            ? 0
+            : plan.billingCycle === 'anual'
+              ? Math.round(plan.price / 12)
+              : plan.billingCycle === 'trimestral'
+                ? Math.round(plan.price / 3)
+                : plan.price;
+          return {
+            planId,
+            planName: plan ? plan.name : 'Sin plan asignado',
+            athleteCount,
+            sharePct: totalAthletes > 0 ? Math.round((athleteCount / totalAthletes) * 100) : 0,
+            estimatedMrr: athleteCount * monthlyEq,
+          };
+        })
+        .sort((a, b) => b.athleteCount - a.athleteCount);
+
+      return res.json({
+        scope: 'gym_admin',
+        source: 'local',
+        generatedAt: now.toISOString(),
+        kpis: {
+          activeAthletes,
+          totalAthletes,
+          activeAthletesPct: totalAthletes > 0 ? Math.round((activeAthletes / totalAthletes) * 100) : 0,
+          totalTrainers,
+          workoutsLast30Days: recentCompleted.length,
+          workoutsPrev30Days: prevCompleted.length,
+          workoutsDeltaPct: calcDeltaPct(recentCompleted.length, prevCompleted.length),
+          weeklyAttendanceRatePct: currentWeekPct,
+          weeklyAttendanceDeltaPct: currentWeekPct - prevWeekPct,
+        },
+        planDistribution,
+        weeklyAttendanceTrend: weeklyTrend,
+        dailyActivityLast14Days: buildLast14DaysSeries(completedDates),
+      });
+    }
+
+    // SUPER ADMIN: global anonymized platform metrics
+    const roleLabelMap: Record<string, string> = {
+      athlete: 'Atletas',
+      trainer: 'Entrenadores',
+      gym_admin: 'Gym Admins',
+      staff: 'Recepción / Staff',
+      super_admin: 'Super Admins',
+    };
+
+    const buildPlatformWeekly = (dates: string[]) => {
+      const weeks: Array<{ label: string; sessions: number }> = [];
+      for (let w = 3; w >= 0; w -= 1) {
+        const end = new Date(now.getTime() - w * 7 * dayMs);
+        const start = new Date(end.getTime() - 7 * dayMs);
+        const startStr = start.toISOString().slice(0, 10);
+        const endStr = end.toISOString().slice(0, 10);
+        const sessions = dates.filter((d) => {
+          const k = (d || '').slice(0, 10);
+          return k > startStr && k <= endStr;
+        }).length;
+        weeks.push({ label: w === 0 ? 'Esta sem.' : `Sem -${w}`, sessions });
+      }
+      return weeks;
+    };
+
+    if (process.env.DATABASE_URL) {
+      try {
+        const [tenants, usersByRoleRaw, exercisesByTypeRaw, customMediaCount, workoutsLast30Days, workoutsPrev30Days, recentLogs] =
+          await Promise.all([
+            prisma.tenant.findMany({ select: { status: true, plan: true } }),
+            prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
+            prisma.exercise.groupBy({ by: ['mediaType'], _count: { _all: true } }),
+            prisma.exercise.count({ where: { isGlobal: false } }),
+            prisma.workoutLog.count({ where: { completed: true, date: { gte: thirtyDaysAgoStr } } }),
+            prisma.workoutLog.count({ where: { completed: true, date: { gte: sixtyDaysAgoStr, lt: thirtyDaysAgoStr } } }),
+            prisma.workoutLog.findMany({
+              where: { completed: true, date: { gte: thirtyDaysAgoStr } },
+              select: { date: true },
+            }),
+          ]);
+
+        if (tenants.length > 0) {
+          const totalTenants = tenants.length;
+          const activeTenants = tenants.filter((t) => t.status === 'active').length;
+          const trialTenants = tenants.filter((t) => t.status === 'trial').length;
+          const suspendedTenants = tenants.filter((t) => t.status === 'suspended').length;
+          const totalUsers = usersByRoleRaw.reduce((acc, r) => acc + r._count._all, 0);
+          const usersByRole = usersByRoleRaw
+            .map((r) => ({
+              role: r.role,
+              label: roleLabelMap[r.role] || r.role,
+              count: r._count._all,
+              sharePct: totalUsers > 0 ? Math.round((r._count._all / totalUsers) * 100) : 0,
+            }))
+            .sort((a, b) => b.count - a.count);
+
+          const gifCount = exercisesByTypeRaw.find((e) => e.mediaType === 'gif')?._count._all || 0;
+          const imageCount = exercisesByTypeRaw.find((e) => e.mediaType === 'image')?._count._all || 0;
+          const videoCount = exercisesByTypeRaw.find((e) => e.mediaType === 'video')?._count._all || 0;
+          const totalExercises = gifCount + imageCount + videoCount;
+          const estimatedStorageMb = Math.round((gifCount * 1.8 + imageCount * 0.35 + videoCount * 4.5) * 10) / 10;
+
+          const planCounts = new Map<string, number>();
+          tenants.forEach((t) => planCounts.set(t.plan, (planCounts.get(t.plan) || 0) + 1));
+          const tenantsByPlan = Array.from(planCounts.entries())
+            .map(([plan, count]) => ({
+              plan,
+              label: plan,
+              count,
+              sharePct: totalTenants > 0 ? Math.round((count / totalTenants) * 100) : 0,
+            }))
+            .sort((a, b) => b.count - a.count);
+
+          return res.json({
+            scope: 'super_admin',
+            source: 'prisma',
+            generatedAt: now.toISOString(),
+            kpis: {
+              activeTenants,
+              trialTenants,
+              suspendedTenants,
+              totalTenants,
+              activeTenantsPct: totalTenants > 0 ? Math.round((activeTenants / totalTenants) * 100) : 0,
+              totalUsers,
+              totalAthletes: usersByRoleRaw.find((r) => r.role === 'athlete')?._count._all || 0,
+              totalTrainers: usersByRoleRaw.find((r) => r.role === 'trainer')?._count._all || 0,
+              platformWorkoutsLast30Days: workoutsLast30Days,
+              platformWorkoutsDeltaPct: calcDeltaPct(workoutsLast30Days, workoutsPrev30Days),
+            },
+            usersByRole,
+            mediaVolume: {
+              totalExercises,
+              customMediaCount,
+              gifCount,
+              imageCount,
+              videoCount,
+              estimatedStorageMb,
+            },
+            tenantsByPlan,
+            weeklyPlatformSessions: buildPlatformWeekly(recentLogs.map((l) => l.date)),
+          });
+        }
+      } catch {
+        // Fall through cleanly to local store if Postgres tables are not yet seeded
+      }
+    }
+
+    const db = loadDb();
+    const totalTenants = db.tenants.length;
+    const activeTenants = db.tenants.filter((t) => t.status === 'active').length;
+    const trialTenants = db.tenants.filter((t) => t.status === 'trial').length;
+    const suspendedTenants = db.tenants.filter((t) => t.status === 'suspended').length;
+    const totalUsers = db.users.length;
+    const roleCounts = new Map<string, number>();
+    db.users.forEach((u) => roleCounts.set(u.role, (roleCounts.get(u.role) || 0) + 1));
+    const usersByRole = Array.from(roleCounts.entries())
+      .map(([role, count]) => ({
+        role,
+        label: roleLabelMap[role] || role,
+        count,
+        sharePct: totalUsers > 0 ? Math.round((count / totalUsers) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const gifCount = db.exercises.filter((e) => e.mediaType === 'gif').length;
+    const imageCount = db.exercises.filter((e) => e.mediaType === 'image').length;
+    const videoCount = db.exercises.filter((e) => e.mediaType === 'video').length;
+    const customMediaCount = db.exercises.filter((e) => !e.isGlobal).length;
+    const estimatedStorageMb = Math.round((gifCount * 1.8 + imageCount * 0.35 + videoCount * 4.5) * 10) / 10;
+
+    const planCounts = new Map<string, number>();
+    db.tenants.forEach((t) => planCounts.set(t.plan, (planCounts.get(t.plan) || 0) + 1));
+    const tenantsByPlan = Array.from(planCounts.entries())
+      .map(([plan, count]) => ({
+        plan,
+        label: plan,
+        count,
+        sharePct: totalTenants > 0 ? Math.round((count / totalTenants) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const completedLogs = db.workoutLogs.filter((l) => l.completed);
+    const recentLogs = completedLogs.filter((l) => (l.date || '').slice(0, 10) >= thirtyDaysAgoStr);
+    const prevLogs = completedLogs.filter((l) => {
+      const d = (l.date || '').slice(0, 10);
+      return d >= sixtyDaysAgoStr && d < thirtyDaysAgoStr;
+    });
+
+    return res.json({
+      scope: 'super_admin',
+      source: 'local',
+      generatedAt: now.toISOString(),
+      kpis: {
+        activeTenants,
+        trialTenants,
+        suspendedTenants,
+        totalTenants,
+        activeTenantsPct: totalTenants > 0 ? Math.round((activeTenants / totalTenants) * 100) : 0,
+        totalUsers,
+        totalAthletes: roleCounts.get('athlete') || 0,
+        totalTrainers: roleCounts.get('trainer') || 0,
+        platformWorkoutsLast30Days: recentLogs.length,
+        platformWorkoutsDeltaPct: calcDeltaPct(recentLogs.length, prevLogs.length),
+      },
+      usersByRole,
+      mediaVolume: {
+        totalExercises: db.exercises.length,
+        customMediaCount,
+        gifCount,
+        imageCount,
+        videoCount,
+        estimatedStorageMb,
+      },
+      tenantsByPlan,
+      weeklyPlatformSessions: buildPlatformWeekly(recentLogs.map((l) => l.date)),
+    });
+  });
+
   app.get('/api/admin/audit-logs', requireAuth, requireRoles('gym_admin'), (req: AuthedRequest, res) => {
     const db = loadDb();
     const logs = db.auditLogs.filter((l) => l.tenantId === req.auth!.tenantId).slice(0, 60);
@@ -2424,8 +2796,13 @@ async function startServer() {
     });
   });
 
+  // Any unknown /api route returns JSON 404 instead of SPA index.html
+  app.use('/api', (_req, res) => {
+    return res.status(404).json({ error: 'Endpoint no encontrado.' });
+  });
+
   // Mount Vite in dev or serve dist/ in production
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
@@ -2474,8 +2851,23 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders(res, filePath) {
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
@@ -2483,6 +2875,32 @@ async function startServer() {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`TITAN GYM OS running on http://0.0.0.0:${PORT}`);
   });
+
+  // Graceful shutdown for Render / Railway zero-downtime redeploys
+  let shuttingDown = false;
+  const gracefulShutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}, shutting down TITAN GYM OS gracefully...`);
+    io.close();
+    server.close(async () => {
+      try {
+        await prisma.$disconnect();
+      } catch {
+        // ignore disconnect error on shutdown
+      }
+      try {
+        await pgPool.end();
+      } catch {
+        // ignore pool end error on shutdown
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+
+  process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
 }
 
 startServer();

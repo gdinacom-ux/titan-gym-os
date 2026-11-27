@@ -85,53 +85,77 @@ function readFileAsDataUrl(file: File, onProgress?: (pct: number) => void): Prom
 async function extractDroppedEntries(dataTransfer: DataTransfer): Promise<Array<{ file: File; relativePath: string }>> {
   const results: Array<{ file: File; relativePath: string }> = [];
   const items = Array.from(dataTransfer.items || []);
+  // Snapshot files synchronously before any await (Chromium/Brave clears dataTransfer after event tick)
+  const fallbackFiles = Array.from(dataTransfer.files || []);
 
   type EntryLike = {
     isFile: boolean;
     isDirectory: boolean;
-    name: string;
+    name?: string;
     fullPath?: string;
     file?: (cb: (f: File) => void, err?: (e: unknown) => void) => void;
     createReader?: () => { readEntries: (cb: (entries: EntryLike[]) => void, err?: (e: unknown) => void) => void };
   };
 
-  const traverse = async (entry: EntryLike, prefix: string): Promise<void> => {
-    if (entry.isFile && entry.file) {
-      const f = await new Promise<File>((resolve, reject) => entry.file!(resolve, reject));
-      const rel = prefix ? `${prefix}/${f.name}` : f.name;
-      results.push({ file: f, relativePath: rel });
-    } else if (entry.isDirectory && entry.createReader) {
-      const reader = entry.createReader();
-      const readAll = async (): Promise<EntryLike[]> => {
-        const all: EntryLike[] = [];
-        while (true) {
-          const batch = await new Promise<EntryLike[]>((resolve, reject) => reader.readEntries(resolve, reject));
-          if (!batch || batch.length === 0) break;
-          all.push(...batch);
+  // Extract all FileSystemEntry handles synchronously before awaiting traversal
+  const rootEntries: EntryLike[] = [];
+  for (const item of items) {
+    if (!item) continue;
+    const getEntry = (item as unknown as { webkitGetAsEntry?: () => EntryLike | null }).webkitGetAsEntry;
+    if (typeof getEntry === 'function') {
+      try {
+        const entry = getEntry.call(item);
+        if (entry) rootEntries.push(entry);
+      } catch {
+        // ignore unsupported entry
+      }
+    }
+  }
+
+  const traverse = async (entry: EntryLike | null | undefined, prefix: string): Promise<void> => {
+    if (!entry) return;
+    if (entry.isFile && typeof entry.file === 'function') {
+      try {
+        const f = await new Promise<File>((resolve, reject) => entry.file!(resolve, reject));
+        if (!f || typeof f.name !== 'string') return;
+        const rel = prefix ? `${prefix}/${f.name}` : f.name;
+        results.push({ file: f, relativePath: rel });
+      } catch {
+        // skip unreadable file entry
+      }
+    } else if (entry.isDirectory && typeof entry.createReader === 'function') {
+      try {
+        const reader = entry.createReader();
+        const readAll = async (): Promise<EntryLike[]> => {
+          const all: EntryLike[] = [];
+          while (true) {
+            const batch = await new Promise<EntryLike[]>((resolve, reject) => reader.readEntries(resolve, reject));
+            if (!batch || batch.length === 0) break;
+            all.push(...batch);
+          }
+          return all;
+        };
+        const children = await readAll();
+        const dirName = typeof entry.name === 'string' ? entry.name : '';
+        const nextPrefix = prefix && dirName ? `${prefix}/${dirName}` : prefix || dirName;
+        for (const child of children) {
+          await traverse(child, nextPrefix);
         }
-        return all;
-      };
-      const children = await readAll();
-      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
-      for (const child of children) {
-        await traverse(child, nextPrefix);
+      } catch {
+        // skip unreadable directory
       }
     }
   };
 
-  const hasEntries = items.some((it) => typeof (it as unknown as { webkitGetAsEntry?: () => unknown }).webkitGetAsEntry === 'function');
-  if (hasEntries) {
-    for (const item of items) {
-      const getEntry = (item as unknown as { webkitGetAsEntry?: () => EntryLike | null }).webkitGetAsEntry;
-      const entry = getEntry ? getEntry.call(item) : null;
-      if (entry) {
-        await traverse(entry, '');
-      }
+  if (rootEntries.length > 0) {
+    for (const entry of rootEntries) {
+      await traverse(entry, '');
     }
     if (results.length > 0) return results;
   }
 
-  Array.from(dataTransfer.files || []).forEach((file) => {
+  fallbackFiles.forEach((file) => {
+    if (!file || typeof file.name !== 'string') return;
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
     results.push({ file, relativePath: rel });
   });
@@ -164,6 +188,8 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const previewUrlsRef = useRef<Set<string>>(new Set());
+  const itemsCountRef = useRef<number>(0);
+  itemsCountRef.current = items.length;
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
@@ -175,7 +201,8 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
 
   const existingNamesSet = useMemo(() => {
     const set = new Set<string>();
-    existingExercises.forEach((ex) => {
+    (Array.isArray(existingExercises) ? existingExercises : []).forEach((ex) => {
+      if (!ex || typeof ex.name !== 'string') return;
       const sameScope = markAsGlobal ? ex.isGlobal : !ex.isGlobal || Boolean(ex.replacesGlobalId);
       if (sameScope) set.add(ex.name.trim().toLowerCase());
     });
@@ -197,56 +224,71 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
       const maxBytes = maxSizeMb * 1024 * 1024;
       const newRejected: RejectedFileInfo[] = [];
       const newQueued: QueuedGifItem[] = [];
+      let availableSlots = Math.max(0, maxFiles - itemsCountRef.current);
+      let auditCalls = 0;
 
-      setItems((prev) => {
-        let availableSlots = Math.max(0, maxFiles - prev.length);
+      for (const entry of incoming) {
+        if (!entry || !entry.file || typeof entry.file.name !== 'string') continue;
+        const { file } = entry;
+        const fileName = file.name.trim() || 'archivo.gif';
+        const relativePath = typeof entry.relativePath === 'string' && entry.relativePath ? entry.relativePath : fileName;
+        const lower = fileName.toLowerCase();
+        const isGifMime = file.type === 'image/gif' || file.type === '';
 
-        for (const entry of incoming) {
-          const { file, relativePath } = entry;
-          const lower = file.name.toLowerCase();
-          const isGifMime = file.type === 'image/gif' || file.type === '';
-          if (!lower.endsWith('.gif') || !isGifMime) {
-            const reason = 'Solo se aceptan archivos .gif animados.';
-            newRejected.push({ id: `rej-${Date.now()}-${Math.random()}`, filename: file.name, reason });
-            auditClientRejection(file.name, reason);
-            continue;
+        if (!lower.endsWith('.gif') || !isGifMime) {
+          const reason = 'Solo se aceptan archivos .gif animados.';
+          newRejected.push({ id: `rej-${Date.now()}-${Math.random()}`, filename: fileName, reason });
+          if (auditCalls < 10) {
+            auditClientRejection(fileName, reason);
+            auditCalls += 1;
           }
-          if (file.size > maxBytes) {
-            const reason = `Pesa ${formatBytes(file.size)} y supera el máximo de ${maxSizeMb} MB.`;
-            newRejected.push({ id: `rej-${Date.now()}-${Math.random()}`, filename: file.name, reason });
-            auditClientRejection(file.name, reason);
-            continue;
-          }
-          if (availableSlots <= 0) {
-            const reason = `Límite del lote alcanzado (${maxFiles} GIFs máximo).`;
-            newRejected.push({ id: `rej-${Date.now()}-${Math.random()}`, filename: file.name, reason });
-            auditClientRejection(file.name, reason);
-            continue;
-          }
-
-          availableSlots -= 1;
-          const previewUrl = URL.createObjectURL(file);
-          previewUrlsRef.current.add(previewUrl);
-          const detection = detectMuscleGroupFromFile(file.name, relativePath);
-
-          newQueued.push({
-            id: `gif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            file,
-            filename: file.name,
-            relativePath,
-            sizeBytes: file.size,
-            previewUrl,
-            name: detection.suggestedName,
-            muscleGroup: detection.muscleGroup,
-            detectionStatus: detection.status,
-            detectionReason: detection.reason,
-            conflictStrategy: 'rename',
-            uploadStatus: 'idle',
-            uploadProgress: 0,
-          });
+          continue;
         }
-        return [...prev, ...newQueued];
-      });
+        if (file.size > maxBytes) {
+          const reason = `Pesa ${formatBytes(file.size)} y supera el máximo de ${maxSizeMb} MB.`;
+          newRejected.push({ id: `rej-${Date.now()}-${Math.random()}`, filename: fileName, reason });
+          if (auditCalls < 10) {
+            auditClientRejection(fileName, reason);
+            auditCalls += 1;
+          }
+          continue;
+        }
+        if (availableSlots <= 0) {
+          const reason = `Límite del lote alcanzado (${maxFiles} GIFs máximo).`;
+          newRejected.push({ id: `rej-${Date.now()}-${Math.random()}`, filename: fileName, reason });
+          if (auditCalls < 10) {
+            auditClientRejection(fileName, reason);
+            auditCalls += 1;
+          }
+          continue;
+        }
+
+        availableSlots -= 1;
+        const previewUrl = URL.createObjectURL(file);
+        previewUrlsRef.current.add(previewUrl);
+        const detection = detectMuscleGroupFromFile(fileName, relativePath);
+
+        newQueued.push({
+          id: `gif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          filename: fileName,
+          relativePath,
+          sizeBytes: file.size,
+          previewUrl,
+          name: detection.suggestedName || 'Ejercicio Nuevo',
+          muscleGroup: detection.muscleGroup,
+          detectionStatus: detection.status,
+          detectionReason: detection.reason,
+          conflictStrategy: 'rename',
+          uploadStatus: 'idle',
+          uploadProgress: 0,
+        });
+      }
+
+      if (newQueued.length > 0) {
+        itemsCountRef.current += newQueued.length;
+        setItems((prev) => [...prev, ...newQueued]);
+      }
 
       if (newRejected.length > 0) {
         setRejected((prev) => [...newRejected, ...prev].slice(0, 30));
@@ -256,10 +298,12 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
   );
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).map((file) => ({
-      file,
-      relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
-    }));
+    const files = Array.from(e.target.files || [])
+      .filter((file): file is File => Boolean(file && typeof file.name === 'string'))
+      .map((file) => ({
+        file,
+        relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+      }));
     if (files.length > 0) addIncomingFiles(files);
     e.target.value = '';
   };
@@ -267,8 +311,12 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
-    const extracted = await extractDroppedEntries(e.dataTransfer);
-    if (extracted.length > 0) addIncomingFiles(extracted);
+    try {
+      const extracted = await extractDroppedEntries(e.dataTransfer);
+      if (extracted.length > 0) addIncomingFiles(extracted);
+    } catch {
+      // ignore unsupported drag payload
+    }
   };
 
   const removeItem = (id: string) => {
@@ -327,7 +375,7 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
     [items],
   );
   const canProceedToStep3 =
-    items.length > 0 && items.every((i) => i.muscleGroup !== '' && i.name.trim().length >= 2);
+    items.length > 0 && items.every((i) => i.muscleGroup !== '' && (i.name || '').trim().length >= 2);
 
   const summaryByGroup = useMemo(() => {
     const counts = new Map<GrupoMuscular, number>();
@@ -338,7 +386,7 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
     });
     return Array.from(counts.entries()).map(([group, count]) => ({
       group,
-      label: MUSCLE_GROUP_META[group].label,
+      label: MUSCLE_GROUP_META[group]?.label || group,
       count,
     }));
   }, [items]);
@@ -358,12 +406,12 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
         prev.map((x) => (x.id === item.id ? { ...x, uploadStatus: 'uploading', uploadProgress: 70 } : x)),
       );
 
-      const res = await apiFetch<{ exercise: Exercise; mode: 'created' | 'overwritten' | 'renamed' }>(
+      const res = await apiFetch<{ exercise?: Exercise; mode?: 'created' | 'overwritten' | 'renamed' }>(
         '/api/exercises/bulk-item',
         {
           method: 'POST',
           body: JSON.stringify({
-            name: item.name.trim(),
+            name: (item.name || '').trim(),
             muscleGroupCode: item.muscleGroup,
             equipment: defaultEquipment.trim() || 'Peso libre / Máquina',
             isGlobal: markAsGlobal,
@@ -374,6 +422,13 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
         },
       );
 
+      if (!res || typeof res !== 'object' || !res.exercise || typeof res.exercise.name !== 'string') {
+        throw new Error('El servidor devolvió una respuesta incompleta al guardar el GIF.');
+      }
+
+      const savedName = res.exercise.name;
+      const savedMode = res.mode || 'created';
+
       setItems((prev) =>
         prev.map((x) =>
           x.id === item.id
@@ -381,8 +436,8 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
                 ...x,
                 uploadStatus: 'success',
                 uploadProgress: 100,
-                uploadedMode: res.mode,
-                name: res.exercise.name,
+                uploadedMode: savedMode,
+                name: savedName || x.name,
               }
             : x,
         ),
@@ -768,7 +823,7 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
                   </thead>
                   <tbody className="divide-y divide-white/10">
                     {items.map((item) => {
-                      const isDup = existingNamesSet.has(item.name.trim().toLowerCase());
+                      const isDup = existingNamesSet.has((item.name || '').trim().toLowerCase());
                       const checked = selectedRowIds.includes(item.id);
                       return (
                         <tr key={item.id} className="hover:bg-white/[0.02]">
@@ -919,7 +974,7 @@ export const BulkGifUploadWizard: React.FC<BulkGifUploadWizardProps> = ({
                   {summaryByGroup.map((g) => (
                     <span
                       key={g.group}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium ${MUSCLE_GROUP_META[g.group].badgeStyle}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium ${MUSCLE_GROUP_META[g.group]?.badgeStyle || ''}`}
                     >
                       <span>{g.label}</span>
                       <span className="font-mono-tabular font-bold">{g.count}</span>

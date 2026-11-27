@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { signInWithPopup } from 'firebase/auth';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, KeyRound, Lock, Mail } from 'lucide-react';
 import { PasswordRequirements } from '../components/PasswordRequirements';
-import { auth, googleAuthProvider } from '../lib/firebase';
 import { validateStrongPassword } from '../lib/passwordPolicy';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
 import type { Tenant, User } from '../types/titan';
@@ -33,6 +31,7 @@ function homeRouteForRole(role: User['role']): string {
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const publicTenants = useTitanStore((s) => s.publicTenants);
   const fetchPublicTenants = useTitanStore((s) => s.fetchPublicTenants);
   const setSession = useTitanStore((s) => s.setSession);
@@ -53,6 +52,18 @@ export const LoginPage: React.FC = () => {
   useEffect(() => {
     void fetchPublicTenants();
   }, [fetchPublicTenants]);
+
+  useEffect(() => {
+    const tokenFromUrl = searchParams.get('resetToken');
+    if (tokenFromUrl && tokenFromUrl.trim().length >= 10) {
+      setResetToken(tokenFromUrl.trim());
+      setShowRecovery(true);
+      setRecoveryMessage('Enlace verificado. Define tu nueva contraseña segura.');
+      const next = new URLSearchParams(searchParams);
+      next.delete('resetToken');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const activeBrand = publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0];
 
@@ -93,35 +104,12 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const showDemoAccounts =
+    import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true';
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void submitLogin(email, password, email.includes('titangym.io') ? undefined : selectedSlug);
-  };
-
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setSubmitting(true);
-    try {
-      const cred = await signInWithPopup(auth, googleAuthProvider);
-      const res = await fetch('/api/auth/google-bridge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          email: cred.user.email,
-          name: cred.user.displayName || 'Atleta Google',
-          tenantSlug: selectedSlug,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error vinculando cuenta Google');
-      setSession(data);
-      navigate(homeRouteForRole(data.user.role));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo completar el inicio con Google');
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   const handleRequestToken = async (e: React.FormEvent) => {
@@ -182,7 +170,7 @@ export const LoginPage: React.FC = () => {
       <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 my-8 items-start">
         {/* Login Card */}
         <div
-          className="lg:col-span-7 rounded-2xl border border-white/10 p-6 sm:p-8 space-y-6"
+          className={`${showDemoAccounts ? 'lg:col-span-7' : 'lg:col-span-8 lg:col-start-3'} rounded-2xl border border-white/10 p-6 sm:p-8 space-y-6`}
           style={{ backgroundColor: 'var(--titan-surface)' }}
         >
           <div className="flex items-center gap-4">
@@ -282,56 +270,47 @@ export const LoginPage: React.FC = () => {
               {submitting ? 'Verificando credenciales...' : 'Ingresar al gimnasio'}
             </button>
           </form>
-
-          <div className="pt-2 border-t border-white/10">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void handleGoogleSignIn()}
-              className="w-full min-h-[48px] rounded-xl border border-white/15 bg-white/5 text-sm font-medium text-white hover:bg-white/10 transition-colors"
-            >
-              Continuar con Google (Firebase Auth)
-            </button>
-          </div>
         </div>
 
-        {/* Demo Quick Access Panel */}
-        <div
-          className="lg:col-span-5 rounded-2xl border border-white/10 p-6 space-y-4"
-          style={{ backgroundColor: 'var(--titan-surface)' }}
-        >
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-white">Cuentas semilla (Entorno Demo)</h2>
-            <p className="text-xs text-zinc-400">
-              Selecciona un rol para probar el aislamiento multi-tenant, el rate limiting y las vistas por perfil.
-            </p>
-          </div>
+        {/* Demo Quick Access Panel (only in DEV or when VITE_SHOW_DEMO_ACCOUNTS=true) */}
+        {showDemoAccounts && (
+          <div
+            className="lg:col-span-5 rounded-2xl border border-white/10 p-6 space-y-4"
+            style={{ backgroundColor: 'var(--titan-surface)' }}
+          >
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-white">Cuentas semilla (Entorno Demo)</h2>
+              <p className="text-xs text-zinc-400">
+                Selecciona un rol para probar el aislamiento multi-tenant, el rate limiting y las vistas por perfil.
+              </p>
+            </div>
 
-          <div className="space-y-2.5">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  setEmail(acc.email);
-                  setPassword(acc.pass);
-                  if (acc.email.includes('thebulletfit')) setSelectedSlug('the-bullet-fit');
-                  void submitLogin(acc.email, acc.pass, acc.email.includes('titangym.io') ? undefined : 'the-bullet-fit');
-                }}
-                className="w-full text-left rounded-xl border border-white/10 bg-black/30 hover:bg-white/5 p-3.5 transition-colors space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-white">{acc.label}</span>
-                  <span className="text-[11px] text-zinc-400">{acc.gym}</span>
-                </div>
-                <p className="font-mono-tabular text-xs text-zinc-400">
-                  {acc.email} · {acc.pass}
-                </p>
-              </button>
-            ))}
+            <div className="space-y-2.5">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setEmail(acc.email);
+                    setPassword(acc.pass);
+                    if (acc.email.includes('thebulletfit')) setSelectedSlug('the-bullet-fit');
+                    void submitLogin(acc.email, acc.pass, acc.email.includes('titangym.io') ? undefined : 'the-bullet-fit');
+                  }}
+                  className="w-full text-left rounded-xl border border-white/10 bg-black/30 hover:bg-white/5 p-3.5 transition-colors space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-white">{acc.label}</span>
+                    <span className="text-[11px] text-zinc-400">{acc.gym}</span>
+                  </div>
+                  <p className="font-mono-tabular text-xs text-zinc-400">
+                    {acc.email} · {acc.pass}
+                  </p>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Password Recovery Modal */}

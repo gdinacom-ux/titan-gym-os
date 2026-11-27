@@ -66,6 +66,11 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
   const targetExerciseRef = useRef<Exercise | null>(null);
   const formFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const safeExercises = useMemo(
+    () => (Array.isArray(exercises) ? exercises.filter((ex): ex is Exercise => Boolean(ex && typeof ex.name === 'string')) : []),
+    [exercises],
+  );
+
   const getExerciseCode = (ex: Exercise): GrupoMuscular => {
     return ex.muscleGroupCode || normalizeGrupoMuscular(ex.muscleGroup) || 'CUERPO_COMPLETO';
   };
@@ -73,17 +78,18 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
   const countByGroup = useMemo(() => {
     const map = new Map<GrupoMuscular, number>();
     GRUPO_MUSCULAR_VALUES.forEach((g) => map.set(g, 0));
-    exercises.forEach((ex) => {
+    safeExercises.forEach((ex) => {
       const code = getExerciseCode(ex);
       map.set(code, (map.get(code) || 0) + 1);
     });
     return map;
-  }, [exercises]);
+  }, [safeExercises]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return exercises.filter((ex) => {
+    return safeExercises.filter((ex) => {
       const code = getExerciseCode(ex);
+      const meta = MUSCLE_GROUP_META[code] || MUSCLE_GROUP_META.CUERPO_COMPLETO;
       const matchesGroup = muscleFilter === 'all' || code === muscleFilter;
       const isMine = !ex.isGlobal || Boolean(ex.replacesGlobalId);
       const matchesOwnership =
@@ -92,13 +98,13 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
         (ownershipFilter === 'global' && ex.isGlobal && !ex.replacesGlobalId);
       const matchesQ =
         !q ||
-        ex.name.toLowerCase().includes(q) ||
-        ex.muscleGroup.toLowerCase().includes(q) ||
-        MUSCLE_GROUP_META[code].label.toLowerCase().includes(q) ||
-        ex.equipment.toLowerCase().includes(q);
+        (ex.name || '').toLowerCase().includes(q) ||
+        (ex.muscleGroup || '').toLowerCase().includes(q) ||
+        meta.label.toLowerCase().includes(q) ||
+        (ex.equipment || '').toLowerCase().includes(q);
       return matchesGroup && matchesOwnership && matchesQ;
     });
-  }, [exercises, query, muscleFilter, ownershipFilter]);
+  }, [safeExercises, query, muscleFilter, ownershipFilter]);
 
   const resetForm = () => {
     setEditingId(null);
@@ -146,11 +152,14 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
     try {
       const uploadedUrl = await uploadImageFile(file, apiFetch);
       const nextMediaType = file.type === 'image/gif' ? 'gif' : 'image';
-      const res = await apiFetch<{ exercise: Exercise }>(`/api/exercises/${target.id}`, {
+      const res = await apiFetch<{ exercise?: Exercise }>(`/api/exercises/${target.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ mediaUrl: uploadedUrl, mediaType: nextMediaType }),
       });
-      onExercisesChange((prev) => prev.map((item) => (item.id === target.id ? res.exercise : item)));
+      if (!res?.exercise) {
+        throw new Error('No se recibió el ejercicio actualizado desde el servidor.');
+      }
+      onExercisesChange((prev) => prev.map((item) => (item.id === target.id ? res.exercise! : item)));
       if (editingId === target.id) {
         setMediaUrl(uploadedUrl);
         setMediaType(nextMediaType);
@@ -187,7 +196,7 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
     try {
       const label = MUSCLE_GROUP_META[muscleGroupCode].label;
       if (editingId) {
-        const res = await apiFetch<{ exercise: Exercise }>(`/api/exercises/${editingId}`, {
+        const res = await apiFetch<{ exercise?: Exercise }>(`/api/exercises/${editingId}`, {
           method: 'PATCH',
           body: JSON.stringify({
             name: name.trim(),
@@ -199,10 +208,11 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
             instructions: instructions.trim(),
           }),
         });
-        onExercisesChange((prev) => prev.map((item) => (item.id === editingId ? res.exercise : item)));
+        if (!res?.exercise) throw new Error('No se pudo actualizar el ejercicio.');
+        onExercisesChange((prev) => prev.map((item) => (item.id === editingId ? res.exercise! : item)));
         onNotice?.(`Ejercicio "${res.exercise.name}" actualizado.`);
       } else {
-        const res = await apiFetch<{ exercise: Exercise }>('/api/exercises', {
+        const res = await apiFetch<{ exercise?: Exercise }>('/api/exercises', {
           method: 'POST',
           body: JSON.stringify({
             name: name.trim(),
@@ -214,7 +224,8 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
             instructions: instructions.trim(),
           }),
         });
-        onExercisesChange((prev) => [...prev, res.exercise]);
+        if (!res?.exercise) throw new Error('No se pudo crear el ejercicio.');
+        onExercisesChange((prev) => [...prev, res.exercise!]);
         onNotice?.(`Ejercicio "${res.exercise.name}" añadido a la biblioteca.`);
       }
       resetForm();
@@ -256,8 +267,10 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
       if (onRefresh) {
         await onRefresh();
       } else {
-        const res = await apiFetch<{ exercises: Exercise[] }>('/api/exercises');
-        onExercisesChange(res.exercises);
+        const res = await apiFetch<{ exercises?: Exercise[] }>('/api/exercises');
+        if (Array.isArray(res?.exercises)) {
+          onExercisesChange(res.exercises.filter((ex): ex is Exercise => Boolean(ex && typeof ex.name === 'string')));
+        }
       }
       onNotice?.(`${uploadedCount} GIF(s) añadidos y biblioteca actualizada automáticamente.`);
     } catch {
@@ -408,7 +421,7 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((ex) => {
             const code = getExerciseCode(ex);
-            const meta = MUSCLE_GROUP_META[code];
+            const meta = MUSCLE_GROUP_META[code] || MUSCLE_GROUP_META.CUERPO_COMPLETO;
             const isUploading = uploadingForId === ex.id;
             const canDeleteOrRestore = !ex.isGlobal || Boolean(ex.replacesGlobalId);
 
@@ -691,7 +704,7 @@ export const ExerciseLibraryManager: React.FC<ExerciseLibraryManagerProps> = ({
       {/* Bulk GIF Upload Wizard Modal */}
       {showBulkWizard && (
         <BulkGifUploadWizard
-          existingExercises={exercises}
+          existingExercises={safeExercises}
           onClose={() => setShowBulkWizard(false)}
           onCompleted={(count) => void refreshLibraryFromServer(count)}
         />
