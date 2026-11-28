@@ -336,15 +336,16 @@ export function buildSeedDatabase(): TitanDatabase {
       avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
     }),
     // Tenant 1: The Bullet Fit (Admin, Staff, 2 Trainers, 4 Athletes)
-    makeUser({
-      id: 'usr-bf-admin',
-      tenantId: 'tenant-bullet-fit',
-      email: 'admin@thebulletfit.com',
-      password: 'Admin123!',
-      role: 'gym_admin',
-      name: 'Camila Mendoza',
-      avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
-    }),
+    // Tenant 1: The Bullet Fit (Admin, Staff, 2 Trainers, 4 Athletes)
+      makeUser({
+        id: 'usr-gdinacom-admin',
+        tenantId: 'tenant-bullet-fit',
+        email: 'gdinacom@gmail.com',
+        password: 'Titan2026*',
+        role: 'gym_admin',
+        name: 'Gerardo Ordoñez',
+        avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
+      }),
     makeUser({
       id: 'usr-bf-staff',
       tenantId: 'tenant-bullet-fit',
