@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import type { Prisma } from '@prisma/client';
-import { pgPool, prisma } from '../src/server/dbStore.ts';
+import { pgPool, prisma } from '../src/server/prisma.ts';
 import { buildSeedDatabase } from '../src/server/seedData.ts';
 
 async function main() {
@@ -85,6 +85,7 @@ async function main() {
         email: u.email.toLowerCase(),
         passwordHash: u.passwordHash,
         salt: u.salt,
+        mustChangePassword: false,
         role: u.role,
         name: u.name,
         avatarUrl: u.avatarUrl,

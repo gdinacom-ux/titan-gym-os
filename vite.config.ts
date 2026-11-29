@@ -113,9 +113,9 @@ export default defineConfig(() => {
         },
       }),
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'copy-unbundled-src-assets-and-build-server',
         apply: 'build',
-        closeBundle(error?: Error): void {
+        async closeBundle(error?: Error): Promise<void> {
           if (error) {
             return;
           }
@@ -125,6 +125,30 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+
+          const { build: esbuild } = await import('esbuild');
+          await Promise.all([
+            esbuild({
+              entryPoints: [path.resolve(__dirname, 'server.ts')],
+              outfile: path.resolve(distDir, 'server.js'),
+              bundle: true,
+              platform: 'node',
+              format: 'esm',
+              target: 'node20',
+              packages: 'external',
+              sourcemap: true,
+            }),
+            esbuild({
+              entryPoints: [path.resolve(__dirname, 'prisma/seed.ts')],
+              outfile: path.resolve(distDir, 'server/seedData.js'),
+              bundle: true,
+              platform: 'node',
+              format: 'esm',
+              target: 'node20',
+              packages: 'external',
+              sourcemap: true,
+            }),
+          ]);
         },
       },
     ],

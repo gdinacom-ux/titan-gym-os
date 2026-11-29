@@ -1,10 +1,11 @@
 // ============================================================================
 // TITAN GYM OS — Prisma Schema (PostgreSQL / Supabase)
 // Multi-tenant isolation:
-//   1. Application layer: every query in server.ts filters strictly by tenantId.
+//   1. Application layer: every query in server.ts filters strictly by tenantId
+//      (except explicit super_admin platform operations).
 //   2. Database layer: Row Level Security (RLS) policies defined in prisma/rls.sql
-//      cover Tenant, User, Program (WorkoutPlan), WorkoutLog (AthleteWorkout),
-//      AuditLog, Exercise, Measurement, MembershipPlan, Conversation & Message.
+//      cover Tenant, User, Program, WorkoutLog, AuditLog, Exercise, Measurement,
+//      MembershipPlan, Subscription, Payment, CheckIn, Conversation & Message.
 // ============================================================================
 
 generator client {
@@ -40,28 +41,35 @@ model Tenant {
   users           User[]
   programs        Program[]
   membershipPlans MembershipPlan[]
+  subscriptions   Subscription[]
+  payments        Payment[]
+  checkIns        CheckIn[]
 }
 
 model User {
-  id                String        @id @default(uuid())
-  tenantId          String?
-  tenant            Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  email             String        @unique
-  passwordHash      String
-  salt              String
-  role              String
-  name              String
-  avatarUrl         String?
-  active            Boolean       @default(true)
-  assignedTrainerId String?
+  id                 String         @id @default(uuid())
+  tenantId           String?
+  tenant             Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email              String         @unique
+  passwordHash       String
+  salt               String
+  mustChangePassword Boolean        @default(false)
+  role               String
+  name               String
+  avatarUrl          String?
+  active             Boolean        @default(true)
+  assignedTrainerId  String?
 
-  athleteProfile    Json?
-  trainerProfile    Json?
+  athleteProfile     Json?
+  trainerProfile     Json?
 
-  createdAt         DateTime      @default(now())
+  createdAt          DateTime       @default(now())
 
-  workoutLogs       WorkoutLog[]
-  measurements      Measurement[]
+  workoutLogs        WorkoutLog[]
+  measurements       Measurement[]
+  subscriptions      Subscription[]
+  payments           Payment[]
+  checkIns           CheckIn[]
 
   @@index([tenantId, role, active])
 }
@@ -136,9 +144,9 @@ model Measurement {
 }
 
 model MembershipPlan {
-  id              String   @id @default(uuid())
+  id              String         @id @default(uuid())
   tenantId        String
-  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name            String
   description     String?
   price           Float
@@ -146,9 +154,11 @@ model MembershipPlan {
   billingCycle    String
   sessionsPerWeek Int
   benefits        String[]
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  active          Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  subscriptions   Subscription[]
 
   @@index([tenantId, active])
 }
@@ -166,6 +176,62 @@ model SubscriptionPlan {
   active       Boolean  @default(true)
   sortOrder    Int      @default(1)
   updatedAt    DateTime @updatedAt
+}
+
+model Subscription {
+  id               String          @id @default(uuid())
+  tenantId         String
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membershipPlanId String?
+  membershipPlan   MembershipPlan? @relation(fields: [membershipPlanId], references: [id], onDelete: SetNull)
+  status           String          @default("active")
+  startsAt         DateTime        @default(now())
+  expiresAt        DateTime?
+  autoRenew        Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  payments         Payment[]
+
+  @@index([tenantId, userId, status])
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  amount         Float
+  currency       String        @default("USD")
+  method         String
+  status         String        @default("paid")
+  reference      String?
+  paidAt         DateTime      @default(now())
+  validUntil     DateTime?
+  notes          String?
+  createdAt      DateTime      @default(now())
+
+  @@index([tenantId, paidAt])
+  @@index([tenantId, userId])
+}
+
+model CheckIn {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method      String   @default("manual")
+  checkedInAt DateTime @default(now())
+  notes       String?
+
+  @@index([tenantId, checkedInAt])
+  @@index([tenantId, userId])
 }
 
 model Conversation {
@@ -198,14 +264,6 @@ model Message {
 model RevokedRefreshToken {
   jti       String   @id
   revokedAt DateTime @default(now())
-}
-
-model PasswordResetToken {
-  tokenHash String   @id
-  userId    String
-  expiresAt DateTime
-  used      Boolean  @default(false)
-  createdAt DateTime @default(now())
 }
 
 model AuditLog {

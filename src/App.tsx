@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AthleteApp } from './pages/AthleteApp';
 import { GymAdminDashboard } from './pages/GymAdminDashboard';
@@ -101,6 +102,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <OfflineIndicator />
+        <ForcePasswordChangeModal />
       </BrowserRouter>
     </ErrorBoundary>
   );

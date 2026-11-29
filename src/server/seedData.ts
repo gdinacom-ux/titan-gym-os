@@ -13,6 +13,10 @@ import type {
   WorkoutLog,
 } from '../types/titan.ts';
 
+import { hashPassword, verifyPassword } from './services/auth.service.ts';
+
+export { hashPassword, verifyPassword };
+
 export interface StoredUserRecord extends User {
   salt: string;
   passwordHash: string;
@@ -31,7 +35,6 @@ export interface TitanDatabase {
   messages: Message[];
   auditLogs: AuditLog[];
   revokedRefreshTokens: string[];
-  passwordResetTokens: Array<{ tokenHash: string; userId: string; expiresAt: number; used: boolean }>;
 }
 
 export function buildDefaultSubscriptionPlans(): SubscriptionPlan[] {
@@ -173,17 +176,6 @@ export function buildDefaultMembershipPlans(): MembershipPlan[] {
   ];
 }
 
-export function hashPassword(password: string, salt: string): string {
-  return crypto.scryptSync(password, salt, 64).toString('hex');
-}
-
-export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
-  const actual = Buffer.from(hashPassword(password, salt), 'hex');
-  const expected = Buffer.from(expectedHash, 'hex');
-  if (actual.length !== expected.length) return false;
-  return crypto.timingSafeEqual(actual, expected);
-}
-
 function makeUser(params: {
   id: string;
   tenantId: string;
@@ -205,6 +197,7 @@ function makeUser(params: {
     name: params.name,
     avatarUrl: params.avatarUrl,
     active: true,
+    mustChangePassword: false,
     assignedTrainerId: params.assignedTrainerId,
     athleteProfile: params.athleteProfile,
     trainerProfile: params.trainerProfile,
@@ -1035,6 +1028,5 @@ export function buildSeedDatabase(): TitanDatabase {
     messages,
     auditLogs,
     revokedRefreshTokens: [],
-    passwordResetTokens: [],
   };
 }

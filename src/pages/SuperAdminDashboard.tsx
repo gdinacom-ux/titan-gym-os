@@ -1,17 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Building2, CreditCard, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { BarChart3, Building2, CreditCard, KeyRound, Pencil, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { AnalyticsOverviewPanel } from '../components/AnalyticsOverviewPanel';
 import { BrandHeader } from '../components/BrandHeader';
+import { ResetPasswordModal, type ResetPasswordTarget } from '../components/ResetPasswordModal';
 import { useTitanStore } from '../store/useTitanStore';
-import type { PlanTier, SubscriptionPlan, SuperAdminMetrics, TenantStatus } from '../types/titan';
+import type { PlanTier, SubscriptionPlan, SuperAdminMetrics, SuperAdminUserItem, TenantStatus } from '../types/titan';
 
-type SuperAdminTab = 'tenants' | 'analytics' | 'plans';
+type SuperAdminTab = 'tenants' | 'users' | 'analytics' | 'plans';
 
 export const SuperAdminDashboard: React.FC = () => {
   const apiFetch = useTitanStore((s) => s.apiFetch);
   const [tab, setTab] = useState<SuperAdminTab>('tenants');
   const [metrics, setMetrics] = useState<SuperAdminMetrics | null>(null);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [platformUsers, setPlatformUsers] = useState<SuperAdminUserItem[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userTenantFilter, setUserTenantFilter] = useState('');
+  const [resetTarget, setResetTarget] = useState<ResetPasswordTarget | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -36,12 +41,14 @@ export const SuperAdminDashboard: React.FC = () => {
   const [confirmDeletePlanId, setConfirmDeletePlanId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
-    const [mRes, pRes] = await Promise.all([
+    const [mRes, pRes, uRes] = await Promise.all([
       apiFetch<SuperAdminMetrics>('/api/super-admin/metrics'),
       apiFetch<{ plans: SubscriptionPlan[] }>('/api/super-admin/plans'),
+      apiFetch<{ users: SuperAdminUserItem[] }>('/api/super-admin/users'),
     ]);
     setMetrics(mRes);
     setPlans(pRes.plans);
+    setPlatformUsers(uRes.users);
   }, [apiFetch]);
 
   useEffect(() => {
@@ -195,6 +202,16 @@ export const SuperAdminDashboard: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setTab('users')}
+            className={`inline-flex items-center gap-2 px-4 min-h-[42px] rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+              tab === 'users' ? 'bg-amber-500 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Usuarios y Accesos ({platformUsers.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('analytics')}
             className={`inline-flex items-center gap-2 px-4 min-h-[42px] rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
               tab === 'analytics' ? 'bg-amber-500 text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-white hover:bg-white/5'
@@ -229,6 +246,101 @@ export const SuperAdminDashboard: React.FC = () => {
         )}
 
         {tab === 'analytics' && <AnalyticsOverviewPanel expectedScope="super_admin" />}
+
+        {tab === 'users' && (
+          <div className="rounded-2xl border border-white/10 bg-[#12141A] overflow-hidden">
+            <div className="p-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-white">Gestión Administrativa de Accesos</h2>
+                <p className="text-xs text-zinc-400">
+                  Restablece contraseñas con auditoría automática (ADMIN_PASSWORD_RESET) y cambio obligatorio al iniciar sesión.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Filtrar por gimnasio"
+                  value={userTenantFilter}
+                  onChange={(e) => setUserTenantFilter(e.target.value)}
+                  className="min-h-[38px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white"
+                >
+                  <option value="">Todos los gimnasios</option>
+                  {metrics?.tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.brandName}
+                    </option>
+                  ))}
+                </select>
+                <div className="relative min-w-[220px]">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Buscar nombre o correo..."
+                    className="w-full min-h-[38px] rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/10 text-xs text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Usuario</th>
+                    <th className="px-4 py-3 font-medium">Gimnasio</th>
+                    <th className="px-4 py-3 font-medium">Rol</th>
+                    <th className="px-4 py-3 font-medium">Estado</th>
+                    <th className="px-4 py-3 font-medium text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {platformUsers
+                    .filter((u) => {
+                      const matchesTenant = !userTenantFilter || u.tenantId === userTenantFilter;
+                      const q = userSearch.trim().toLowerCase();
+                      const matchesSearch =
+                        !q ||
+                        u.name.toLowerCase().includes(q) ||
+                        u.email.toLowerCase().includes(q) ||
+                        u.tenantName.toLowerCase().includes(q);
+                      return matchesTenant && matchesSearch;
+                    })
+                    .map((u) => (
+                      <tr key={u.id} className="hover:bg-white/[0.02]">
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-white">{u.name}</p>
+                          <p className="font-mono-tabular text-xs text-zinc-400">{u.email}</p>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-zinc-300">{u.tenantName}</td>
+                        <td className="px-4 py-3 font-mono-tabular text-xs text-zinc-300">{u.role}</td>
+                        <td className="px-4 py-3 text-xs">
+                          <span className={u.active ? 'text-emerald-400' : 'text-rose-400'}>
+                            {u.active ? 'Activo' : 'Inactivo'}
+                          </span>
+                          {u.mustChangePassword && (
+                            <span className="ml-2 text-[11px] text-amber-400">· Cambio clave pendiente</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setResetTarget({ id: u.id, name: u.name, email: u.email, role: u.role })
+                            }
+                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg border border-amber-500/35 bg-amber-500/10 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>Restablecer Contraseña</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {tab === 'tenants' && metrics && (
           <>
@@ -611,6 +723,15 @@ export const SuperAdminDashboard: React.FC = () => {
           </div>
         )}
       </main>
+
+      <ResetPasswordModal
+        targetUser={resetTarget}
+        onClose={() => setResetTarget(null)}
+        onSuccess={(msg) => {
+          setNotice(msg);
+          void loadAll();
+        }}
+      />
     </div>
   );
 };

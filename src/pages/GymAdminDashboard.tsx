@@ -7,6 +7,7 @@ import {
   Download,
   Dumbbell,
   Eye,
+  KeyRound,
   LayoutDashboard,
   MessageSquare,
   Palette,
@@ -26,6 +27,7 @@ import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
 import { PasswordRequirements } from '../components/PasswordRequirements';
 import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
+import { ResetPasswordModal, type ResetPasswordTarget } from '../components/ResetPasswordModal';
 import { validateStrongPassword } from '../lib/passwordPolicy';
 import { uploadImageFile } from '../lib/uploadImage';
 import { useTitanStore } from '../store/useTitanStore';
@@ -80,6 +82,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [editUserWeight, setEditUserWeight] = useState(75);
   const [editUserActive, setEditUserActive] = useState(true);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [resetPasswordTarget, setResetPasswordTarget] = useState<ResetPasswordTarget | null>(null);
 
   // Create user form
   const [newName, setNewName] = useState('');
@@ -954,6 +957,25 @@ export const GymAdminDashboard: React.FC = () => {
                             <span>Editar</span>
                           </button>
 
+                          {!isStaff && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setResetPasswordTarget({
+                                  id: u.id,
+                                  name: u.name,
+                                  email: u.email,
+                                  role: u.role,
+                                })
+                              }
+                              title="Restablecer contraseña"
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              <span>Restablecer Contraseña</span>
+                            </button>
+                          )}
+
                           {!isStaff && u.id !== user?.id && (
                             confirmDeleteUserId === u.id ? (
                               <div className="flex items-center gap-1">
@@ -1474,6 +1496,15 @@ export const GymAdminDashboard: React.FC = () => {
           )}
         </main>
       </div>
+
+      <ResetPasswordModal
+        targetUser={resetPasswordTarget}
+        onClose={() => setResetPasswordTarget(null)}
+        onSuccess={(msg) => {
+          setNotice(msg);
+          void loadAll();
+        }}
+      />
     </div>
   );
 };

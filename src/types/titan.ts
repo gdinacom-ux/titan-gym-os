@@ -106,9 +106,47 @@ export interface User {
   name: string;
   avatarUrl: string;
   active: boolean;
+  mustChangePassword?: boolean;
   assignedTrainerId?: string;
   athleteProfile?: AthleteProfile;
   trainerProfile?: TrainerProfile;
+  createdAt: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  tenantId: string;
+  userId: string;
+  subscriptionId?: string | null;
+  amount: number;
+  currency: string;
+  method: string;
+  status: string;
+  reference?: string | null;
+  paidAt: string;
+  validUntil?: string | null;
+  notes?: string | null;
+}
+
+export interface CheckInRecord {
+  id: string;
+  tenantId: string;
+  userId: string;
+  method: string;
+  checkedInAt: string;
+  notes?: string | null;
+}
+
+export interface SuperAdminUserItem {
+  id: string;
+  tenantId: string | null;
+  tenantName: string;
+  tenantSlug: string | null;
+  email: string;
+  name: string;
+  role: Role;
+  active: boolean;
+  mustChangePassword: boolean;
   createdAt: string;
 }
 

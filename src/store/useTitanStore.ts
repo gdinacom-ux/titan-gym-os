@@ -271,7 +271,8 @@ export const useTitanStore = create<TitanState>((set, get) => ({
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok) {
       const errBody = contentType.includes('application/json') ? await res.json() : { error: res.statusText };
-      throw new Error((errBody as { error?: string }).error || 'Error en la solicitud');
+      const parsedErr = errBody as { message?: string; error?: string };
+      throw new Error(parsedErr.message || parsedErr.error || 'Error en la solicitud');
     }
     if (contentType.includes('application/json')) {
       return (await res.json()) as T;

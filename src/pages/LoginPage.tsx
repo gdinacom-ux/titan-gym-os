@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, KeyRound, Lock, Mail } from 'lucide-react';
-import { PasswordRequirements } from '../components/PasswordRequirements';
-import { validateStrongPassword } from '../lib/passwordPolicy';
+import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, Lock, Mail } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
 import type { Tenant, User } from '../types/titan';
 
@@ -31,7 +29,6 @@ function homeRouteForRole(role: User['role']): string {
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const publicTenants = useTitanStore((s) => s.publicTenants);
   const fetchPublicTenants = useTitanStore((s) => s.fetchPublicTenants);
   const setSession = useTitanStore((s) => s.setSession);
@@ -42,28 +39,9 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Forgot password modal state
-  const [showRecovery, setShowRecovery] = useState(false);
-  const [recoveryEmail, setRecoveryEmail] = useState('');
-  const [resetToken, setResetToken] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [recoveryMessage, setRecoveryMessage] = useState('');
-
   useEffect(() => {
     void fetchPublicTenants();
   }, [fetchPublicTenants]);
-
-  useEffect(() => {
-    const tokenFromUrl = searchParams.get('resetToken');
-    if (tokenFromUrl && tokenFromUrl.trim().length >= 10) {
-      setResetToken(tokenFromUrl.trim());
-      setShowRecovery(true);
-      setRecoveryMessage('Enlace verificado. Define tu nueva contraseña segura.');
-      const next = new URLSearchParams(searchParams);
-      next.delete('resetToken');
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
 
   const activeBrand = publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0];
 
@@ -93,7 +71,7 @@ export const LoginPage: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'No se pudo iniciar sesión.');
+        throw new Error(data.message || data.error || 'No se pudo iniciar sesión.');
       }
       setSession(data);
       navigate(homeRouteForRole(data.user.role));
@@ -110,43 +88,6 @@ export const LoginPage: React.FC = () => {
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void submitLogin(email, password, email.includes('titangym.io') ? undefined : selectedSlug);
-  };
-
-  const handleRequestToken = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRecoveryMessage('');
-    const res = await fetch('/api/auth/forgot-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: recoveryEmail }),
-    });
-    const data = await res.json();
-    if (data.demoResetToken) {
-      setResetToken(data.demoResetToken);
-    }
-    setRecoveryMessage(data.message || 'Token enviado.');
-  };
-
-  const handleApplyNewPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRecoveryMessage('');
-    const pwError = validateStrongPassword(newPassword);
-    if (pwError) {
-      setRecoveryMessage(pwError);
-      return;
-    }
-    const res = await fetch('/api/auth/reset-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: resetToken, newPassword }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setRecoveryMessage(data.error || 'No se pudo restablecer la contraseña.');
-      return;
-    }
-    setRecoveryMessage('Contraseña actualizada. Ya puedes iniciar sesión.');
-    setTimeout(() => setShowRecovery(false), 1200);
   };
 
   return (
@@ -228,18 +169,9 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label htmlFor="login-pass" className="block text-xs font-medium text-zinc-300">
-                  Contraseña
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowRecovery(true)}
-                  className="text-xs text-zinc-400 hover:text-white"
-                >
-                  Olvidé mi contraseña
-                </button>
-              </div>
+              <label htmlFor="login-pass" className="block text-xs font-medium text-zinc-300">
+                Contraseña
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -252,6 +184,9 @@ export const LoginPage: React.FC = () => {
                   className="w-full min-h-[48px] rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
                 />
               </div>
+              <p className="text-[11px] text-zinc-500">
+                ¿Problemas para ingresar? Solicita un restablecimiento de contraseña al administrador de tu gimnasio.
+              </p>
             </div>
 
             {error && (
@@ -295,7 +230,11 @@ export const LoginPage: React.FC = () => {
                     setEmail(acc.email);
                     setPassword(acc.pass);
                     if (acc.email.includes('thebulletfit')) setSelectedSlug('the-bullet-fit');
-                    void submitLogin(acc.email, acc.pass, acc.email.includes('titangym.io') ? undefined : 'the-bullet-fit');
+                    void submitLogin(
+                      acc.email,
+                      acc.pass,
+                      acc.email.includes('titangym.io') ? undefined : 'the-bullet-fit',
+                    );
                   }}
                   className="w-full text-left rounded-xl border border-white/10 bg-black/30 hover:bg-white/5 p-3.5 transition-colors space-y-1"
                 >
@@ -312,70 +251,6 @@ export const LoginPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Password Recovery Modal */}
-      {showRecovery && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#12141A] p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-amber-400" />
-                <h3 className="text-base font-bold text-white">Recuperar contraseña</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRecovery(false)}
-                className="text-xs text-zinc-400 hover:text-white"
-              >
-                Cerrar
-              </button>
-            </div>
-
-            <form onSubmit={handleRequestToken} className="space-y-3">
-              <input
-                type="email"
-                required
-                value={recoveryEmail}
-                onChange={(e) => setRecoveryEmail(e.target.value)}
-                placeholder="Tu correo registrado"
-                className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
-              />
-              <button
-                type="submit"
-                className="w-full min-h-[44px] rounded-xl bg-white/10 text-xs font-semibold text-white hover:bg-white/15"
-              >
-                Solicitar token de un solo uso
-              </button>
-            </form>
-
-            {resetToken && (
-              <form onSubmit={handleApplyNewPassword} className="space-y-3 pt-3 border-t border-white/10">
-                <p className="text-[11px] font-mono-tabular text-amber-300 break-all">
-                  Token de verificación: {resetToken}
-                </p>
-                <input
-                  type="password"
-                  required
-                  minLength={10}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Nueva contraseña segura (10+ chars, Aa1!)"
-                  className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
-                />
-                <PasswordRequirements password={newPassword} />
-                <button
-                  type="submit"
-                  className="w-full min-h-[44px] rounded-xl bg-amber-500 text-xs font-semibold text-zinc-950"
-                >
-                  Confirmar nueva contraseña
-                </button>
-              </form>
-            )}
-
-            {recoveryMessage && <p className="text-xs text-zinc-300">{recoveryMessage}</p>}
-          </div>
-        </div>
-      )}
 
       <div className="text-center text-xs text-zinc-600">
         Protección contra fuerza bruta activa · Bloqueo tras 5 intentos fallidos
