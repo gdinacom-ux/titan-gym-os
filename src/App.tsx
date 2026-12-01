@@ -42,9 +42,19 @@ const RoleRoute: React.FC<{ allowed: Role[]; children: React.ReactNode }> = ({ a
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (!allowed.includes(user.role)) {
-    return <Navigate to={defaultHomeForRole(user.role)} replace />;
+
+  const userRole = (user.role || '').toLowerCase() as Role;
+  const isAllowed = allowed.map((r) => r.toLowerCase()).includes(userRole);
+
+  if (!isAllowed) {
+    const target = defaultHomeForRole(userRole);
+    // Evita bucle si target coincide con la ruta actual
+    if (target === window.location.pathname) {
+      return <Navigate to="/login" replace />;
+    }
+    return <Navigate to={target} replace />;
   }
+
   return <>{children}</>;
 };
 
