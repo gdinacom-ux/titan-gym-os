@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Lock, Mail } from 'lucide-react';
+import Reactimport React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle, Lock, Mail, ArrowLeft } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
-import type { Tenant, User } from '../types/titan';
+import { Tenant, User } from '../types/titan';
 
 const DEMO_ACCOUNTS = [
   { label: 'Gym Admin', gym: 'The Bullet Fit', email: 'admin@thebulletfit.com', pass: 'Admin123!' },
@@ -26,6 +26,7 @@ function homeRouteForRole(role: User['role']): string {
       return '/athlete';
   }
 }
+
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
