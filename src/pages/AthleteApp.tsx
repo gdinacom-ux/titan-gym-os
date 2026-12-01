@@ -458,19 +458,19 @@ export const AthleteApp: React.FC = () => {
                 >
                   <div className="space-y-1">
                     <h2 className="text-sm font-semibold text-white">Estado del bloque actual</h2>
-                    <p className="text-xs text-zinc-400">{todayData?.program?.description}</p>
+                      <p className="text-xs text-zinc-400">{todayData?.program?.description || 'Sin programa asignado'}</p>
                   </div>
                   <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/10">
                     <div>
                       <p className="text-xs text-zinc-400">Sesiones completadas</p>
                       <p className="font-mono-tabular text-2xl font-bold text-white mt-0.5">
-                        {logs.filter((l) => l.completed).length}
+                        {(logs || []).filter((l) => l.completed).length}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs text-zinc-400">Peso actual</p>
                       <p className="font-mono-tabular text-2xl font-bold text-white mt-0.5">
-                        {measurements[measurements.length - 1]?.weightKg ?? user?.athleteProfile?.weightKg ?? '--'} kg
+                        {(measurements?.length ? measurements[measurements.length - 1]?.weightKg : user?.athleteProfile?.weightKg) ?? '--'} kg
                       </p>
                     </div>
                   </div>
