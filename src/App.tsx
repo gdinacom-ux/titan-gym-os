@@ -71,7 +71,13 @@ export function App() {
           <Route path="/" element={<LandingPage />} />
           <Route
             path="/login"
-            element={user ? <Navigate to={defaultHomeForRole(user.role)} replace /> : <LoginPage />}
+            element={
+              user && !loadingSession ? (
+                <Navigate to={defaultHomeForRole(user.role)} replace />
+              ) : (
+                <LoginPage />
+              )
+            }
           />
           <Route path="/onboarding" element={<OnboardingPage />} />
 
@@ -110,7 +116,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <OfflineIndicator />
-        <ForcePasswordChangeModal />
+        {user ? <ForcePasswordChangeModal /> : null}
       </BrowserRouter>
     </ErrorBoundary>
   );
