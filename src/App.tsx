@@ -59,6 +59,7 @@ const RoleRoute: React.FC<{ allowed: Role[]; children: React.ReactNode }> = ({ a
 export function App() {
   const restoreSession = useTitanStore((s) => s.restoreSession);
   const user = useTitanStore((s) => s.user);
+  const loadingSession = useTitanStore((s) => s.loadingSession);
 
   useEffect(() => {
     void restoreSession();
