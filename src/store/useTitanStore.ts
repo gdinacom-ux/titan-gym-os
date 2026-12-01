@@ -61,7 +61,7 @@ function toLegacyWorkoutList(items: PendingSyncItem[]): OfflineWorkoutPayload[] 
 
 export function applyTenantTheme(tenant: Tenant | null) {
   const root = document.documentElement;
-  if (!tenant) {
+  if (!tenant || !tenant.palette) {
     root.style.setProperty('--titan-primary', '#F59E0B');
     root.style.setProperty('--titan-accent', '#FDE047');
     root.style.setProperty('--titan-bg', '#0A0B0E');
@@ -70,12 +70,22 @@ export function applyTenantTheme(tenant: Tenant | null) {
     root.style.setProperty('--font-display', "'Barlow Condensed', 'Oswald', sans-serif");
     return;
   }
-  root.style.setProperty('--titan-primary', tenant.palette.primary);
-  root.style.setProperty('--titan-accent', tenant.palette.accent);
-  root.style.setProperty('--titan-bg', tenant.palette.background);
-  root.style.setProperty('--titan-surface', tenant.palette.surface);
-  root.style.setProperty('--titan-text', tenant.palette.text);
-  root.style.setProperty('--font-display', `'${tenant.typography}', sans-serif`);
+
+  const p = tenant.palette;
+  root.style.setProperty('--titan-primary', p.primary || '#F59E0B');
+  root.style.setProperty('--titan-accent', p.accent || '#FDE047');
+  root.style.setProperty('--titan-bg', p.background || '#0A0B0E');
+  root.style.setProperty('--titan-surface', p.surface || '#12141A');
+  root.style.setProperty('--titan-text', p.text || '#F4F4F5');
+
+  const fontDisplay =
+    typeof tenant.typography === 'object' && tenant.typography !== null
+      ? (tenant.typography as { fontFamilyDisplay?: string }).fontFamilyDisplay || "'Barlow Condensed', sans-serif"
+      : typeof tenant.typography === 'string'
+      ? tenant.typography
+      : "'Barlow Condensed', sans-serif";
+
+  root.style.setProperty('--font-display', fontDisplay);
 }
 
 interface EnqueueOfflineActionInput {
@@ -150,9 +160,16 @@ export const useTitanStore = create<TitanState>((set, get) => ({
 
     applyTenantTheme(tenant);
 
-    const socket = io({
+    const socket = io(typeof window !== 'undefined' ? window.location.origin : undefined, {
       auth: { token: accessToken },
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
+      reconnectionAttempts: 3,
+      timeout: 5000,
+      autoConnect: true,
+    });
+
+    socket.on('connect_error', (err) => {
+      console.warn('[Socket] Conexión degradada o fallida:', err.message);
     });
     socket.on('tenant:updated', (updatedTenant: Tenant) => {
       if (get().tenant?.id === updatedTenant.id) {
