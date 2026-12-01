@@ -70,16 +70,7 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route
-            path="/login"
-            element={
-              user && !loadingSession ? (
-                <Navigate to={defaultHomeForRole(user.role)} replace />
-              ) : (
-                <LoginPage />
-              )
-            }
-          />
+          <Route path="/login" element={<LoginPage />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
 
           <Route

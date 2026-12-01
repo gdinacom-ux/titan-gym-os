@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, Lock, Mail, ArrowLeft } from 'lucide-react';
+import { Lock, Mail, ArrowLeft, AlertCircle } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
 import { Tenant, User } from '../types/titan';
 
@@ -27,47 +27,33 @@ function homeRouteForRole(role: User['role']): string {
   }
 }
 
-
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const setSession = useTitanStore((s) => s.setSession);
   const publicTenants = useTitanStore((s) => s.publicTenants);
   const fetchPublicTenants = useTitanStore((s) => s.fetchPublicTenants);
-  const setSession = useTitanStore((s) => s.setSession);
 
-  const [selectedSlug, setSelectedSlug] = useState('the-bullet-fit');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [selectedSlug, setSelectedSlug] = useState('the-bullet-fit');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     void fetchPublicTenants();
   }, [fetchPublicTenants]);
 
-  const activeBrand = (publicTenants && publicTenants.length > 0)
-    ? (publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0])
-    : null;
+  const activeBrand =
+    publicTenants && publicTenants.length > 0
+      ? publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0]
+      : null;
 
   useEffect(() => {
     if (activeBrand && typeof applyTenantTheme === 'function') {
       try {
-        applyTenantTheme({
-          ...(activeBrand as unknown as Tenant),
-          palette: activeBrand.palette || {
-            primary: '#F59E0B',
-            accent: '#FDE047',
-            background: '#0A0B0E',
-            surface: '#12141A',
-            text: '#F4F4F5',
-          },
-          typography: activeBrand.typography || {
-            fontFamilyDisplay: 'Barlow Condensed, sans-serif',
-            fontFamilySans: 'Plus Jakarta Sans, sans-serif',
-            fontFamilyMono: 'JetBrains Mono, monospace',
-          },
-        });
-      } catch (err) {
-        console.warn('[LoginPage] Error al aplicar tema:', err);
+        applyTenantTheme(activeBrand as unknown as Tenant);
+      } catch (e) {
+        console.warn('No se pudo aplicar tema dinámico', e);
       }
     }
   }, [activeBrand]);
@@ -81,196 +67,149 @@ export const LoginPage: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          email: loginEmail,
+          email: loginEmail.trim().toLowerCase(),
           password: loginPass,
-          tenantSlug: slugOverride,
+          tenantSlug: slugOverride || selectedSlug,
         }),
       });
-      const data = await res.json();
+
+      const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'No se pudo iniciar sesión.');
+        setError(data.error || 'Credenciales inválidas. Revisa el correo y contraseña.');
+        setSubmitting(false);
+        return;
       }
-      setSession(data);
-      navigate(homeRouteForRole(data.user.role));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error de autenticación');
+
+      setSession({
+        accessToken: data.accessToken,
+        user: data.user,
+        tenant: data.tenant || null,
+      });
+
+      const destination = homeRouteForRole(data.user.role);
+      navigate(destination, { replace: true });
+    } catch (err: any) {
+      setError(err?.message || 'Error de conexión con el servidor.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const showDemoAccounts =
-    import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true';
-
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void submitLogin(email, password, email.includes('titangym.io') ? undefined : selectedSlug);
+    void submitLogin(email, password);
   };
 
   return (
-    <div
-      className="min-h-screen flex flex-col justify-between p-4 sm:p-8"
-      style={{ backgroundColor: 'var(--titan-bg)' }}
-    >
-      <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-xs font-medium text-zinc-400 hover:text-white min-h-[44px]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Volver a TITAN GYM OS</span>
+    <div className="min-h-screen w-full bg-[#0A0B0E] text-zinc-100 flex flex-col justify-center items-center p-4 relative z-50">
+      {/* Botón Volver al Landing */}
+      <div className="w-full max-w-md mb-4 flex justify-between items-center">
+        <Link to="/" className="text-xs text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors">
+          <ArrowLeft className="w-4 h-4" /> Volver al inicio
         </Link>
-        <Link to="/onboarding" className="text-xs font-medium text-amber-400 hover:text-amber-300">
-          Registrar nuevo gimnasio
-        </Link>
+        <span className="text-[11px] font-mono uppercase tracking-wider text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
+          Titan Gym OS
+        </span>
       </div>
 
-      <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 my-8 items-start">
-        {/* Login Card */}
-        <div
-          className={`${showDemoAccounts ? 'lg:col-span-7' : 'lg:col-span-8 lg:col-start-3'} rounded-2xl border border-white/10 p-6 sm:p-8 space-y-6`}
-          style={{ backgroundColor: 'var(--titan-surface)' }}
-        >
-          <div className="flex items-center gap-4">
-            <img
-              src={activeBrand?.logoUrl || '/icon.svg'}
-              alt={activeBrand?.brandName || 'TITAN GYM OS'}
-              referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-xl object-cover border border-white/10 bg-black/40"
-            />
-            <div>
-              <h1 className="font-display text-2xl font-bold text-white">
-                {activeBrand?.brandName || 'TITAN GYM OS'}
-              </h1>
-              <p className="text-xs text-zinc-400">
-                Acceso multi-marca · Aislamiento estricto por gimnasio
-              </p>
-            </div>
-          </div>
+      {/* Tarjeta Principal de Login */}
+      <div className="w-full max-w-md bg-[#12141A] border border-white/10 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-white mb-1">
+            {activeBrand?.brandName || 'Iniciar Sesión'}
+          </h1>
+          <p className="text-xs text-zinc-400">Ingresa tus credenciales para acceder a la plataforma</p>
+        </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="tenant-select" className="block text-xs font-medium text-zinc-300">
-              Gimnasio (Tenant)
-            </label>
+        {error && (
+          <div className="mb-5 rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 flex items-start gap-2.5 text-xs text-rose-200">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleFormSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Gimnasio / Tenant</label>
             <select
-              id="tenant-select"
               value={selectedSlug}
               onChange={(e) => setSelectedSlug(e.target.value)}
-              className="w-full min-h-[48px] rounded-xl border border-white/10 bg-black/40 px-3.5 text-sm text-white focus:outline-none focus:border-white/30"
+              className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white outline-none focus:border-amber-500 transition-colors"
             >
-              {publicTenants.map((t) => (
-                <option key={t.id} value={t.slug} className="bg-zinc-900">
-                  {t.brandName} ({t.slug})
+              <option value="the-bullet-fit">The Bullet Fit (Principal)</option>
+              {publicTenants?.map((t) => (
+                <option key={t.id} value={t.slug}>
+                  {t.brandName}
                 </option>
               ))}
             </select>
           </div>
 
-          <form onSubmit={handleFormSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="login-email" className="block text-xs font-medium text-zinc-300">
-                Correo electrónico
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="atleta@thebulletfit.com"
-                  className="w-full min-h-[48px] rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="login-pass" className="block text-xs font-medium text-zinc-300">
-                Contraseña
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="login-pass"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••"
-                  className="w-full min-h-[48px] rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
-                />
-              </div>
-              <p className="text-[11px] text-zinc-500">
-                ¿Problemas para ingresar? Solicita un restablecimiento de contraseña al administrador de tu gimnasio.
-              </p>
-            </div>
-
-            {error && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 flex items-start gap-2.5 text-xs text-rose-200">
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[48px] rounded-xl font-semibold text-sm text-zinc-950 transition-opacity disabled:opacity-50"
-              style={{ backgroundColor: 'var(--titan-primary)' }}
-            >
-              {submitting ? 'Verificando credenciales...' : 'Ingresar al gimnasio'}
-            </button>
-          </form>
-        </div>
-
-        {/* Demo Quick Access Panel (only in DEV or when VITE_SHOW_DEMO_ACCOUNTS=true) */}
-        {showDemoAccounts && (
-          <div
-            className="lg:col-span-5 rounded-2xl border border-white/10 p-6 space-y-4"
-            style={{ backgroundColor: 'var(--titan-surface)' }}
-          >
-            <div className="space-y-1">
-              <h2 className="text-base font-bold text-white">Cuentas semilla (Entorno Demo)</h2>
-              <p className="text-xs text-zinc-400">
-                Selecciona un rol para probar el aislamiento multi-tenant, el rate limiting y las vistas por perfil.
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.pass);
-                    if (acc.email.includes('thebulletfit')) setSelectedSlug('the-bullet-fit');
-                    void submitLogin(
-                      acc.email,
-                      acc.pass,
-                      acc.email.includes('titangym.io') ? undefined : 'the-bullet-fit',
-                    );
-                  }}
-                  className="w-full text-left rounded-xl border border-white/10 bg-black/30 hover:bg-white/5 p-3.5 transition-colors space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-white">{acc.label}</span>
-                    <span className="text-[11px] text-zinc-400">{acc.gym}</span>
-                  </div>
-                  <p className="font-mono-tabular text-xs text-zinc-400">
-                    {acc.email} · {acc.pass}
-                  </p>
-                </button>
-              ))}
+          <div>
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Correo electrónico</label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                id="login-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@email.com"
+                className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-amber-500 transition-colors"
+              />
             </div>
           </div>
-        )}
-      </div>
 
-      <div className="text-center text-xs text-zinc-600">
-        Protección contra fuerza bruta activa · Bloqueo tras 5 intentos fallidos
+          <div>
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Contraseña</label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                id="login-pass"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-600 outline-none focus:border-amber-500 transition-colors"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full min-h-[46px] rounded-xl font-bold text-sm text-zinc-950 bg-amber-500 hover:bg-amber-400 active:scale-[0.99] transition-all disabled:opacity-50 mt-2 cursor-pointer shadow-lg shadow-amber-500/20"
+          >
+            {submitting ? 'Verificando credenciales...' : 'Ingresar a la plataforma'}
+          </button>
+        </form>
+
+        {/* Accesos rápidos de prueba */}
+        <div className="mt-6 pt-5 border-t border-white/10">
+          <p className="text-[11px] font-semibold text-zinc-400 mb-2 uppercase tracking-wider text-center">
+            Cuentas Demo
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.label}
+                type="button"
+                onClick={() => {
+                  setEmail(acc.email);
+                  setPassword(acc.pass);
+                  void submitLogin(acc.email, acc.pass, 'the-bullet-fit');
+                }}
+                className="px-2 py-1.5 rounded-lg border border-white/5 bg-white/[0.03] hover:bg-white/[0.08] text-[11px] text-zinc-300 text-left transition-colors truncate"
+              >
+                <div className="font-semibold text-amber-400 truncate">{acc.label}</div>
+                <div className="text-[10px] text-zinc-500 truncate">{acc.email}</div>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
