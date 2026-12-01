@@ -314,7 +314,7 @@ export const AthleteApp: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `TITAN_Datos_Personales_${user?.name.replace(/\s+/g, '_')}.json`;
+    a.download = `TITAN_Datos_Personales_${(user?.name || 'Atleta').replace(/\s+/g, '_')}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -400,7 +400,7 @@ export const AthleteApp: React.FC = () => {
                         Entrenamiento de hoy · {DAY_LABELS[todayWeekDay - 1]} {todayData?.date}
                       </p>
                       <h1 className="font-display text-3xl font-bold text-white">
-                        Hola, {user?.name.split(' ')[0]}
+                        Hola, {user?.name ? user.name.split(' ')[0] : 'Atleta'}
                       </h1>
                       <p className="text-sm text-zinc-300">
                         {todayData?.todaySession?.sessionName || 'Sesión libre / Recuperación'}
