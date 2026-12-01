@@ -13,19 +13,13 @@ import { TrainerDashboard } from './pages/TrainerDashboard';
 import { useTitanStore } from './store/useTitanStore';
 import type { Role } from './types/titan';
 
-function defaultHomeForRole(role: Role): string {
-  switch (role) {
-    case 'super_admin':
-      return '/super-admin';
-    case 'gym_admin':
-    case 'staff':
-      return '/admin';
-    case 'trainer':
-      return '/trainer';
-    case 'athlete':
-    default:
-      return '/athlete';
-  }
+function defaultHomeForRole(role?: Role | string): string {
+  const r = String(role || '').toLowerCase().trim();
+  if (r === 'super_admin') return '/super-admin';
+  if (r === 'gym_admin') return '/admin';
+  if (r === 'trainer') return '/trainer';
+  if (r === 'athlete') return '/athlete';
+  return '/login'; // Si el rol es desconocido, nunca devolver /athlete por descarte
 }
 
 const RoleRoute: React.FC<{ allowed: Role[]; children: React.ReactNode }> = ({ allowed, children }) => {
@@ -34,25 +28,29 @@ const RoleRoute: React.FC<{ allowed: Role[]; children: React.ReactNode }> = ({ a
 
   if (loadingSession) {
     return (
-      <div className="min-h-screen bg-[#0A0B0E] text-zinc-300 flex items-center justify-center text-sm">
+      <div className="min-h-screen bg-[#0A0B0E] text-zinc-300 flex items-center justify-center text-sm font-mono">
         Cargando entorno del gimnasio...
       </div>
     );
   }
+
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  const userRole = (user.role || '').toLowerCase() as Role;
-  const isAllowed = allowed.map((r) => r.toLowerCase()).includes(userRole);
+  // Normalizar a minúsculas
+  const currentRole = String(user.role || '').toLowerCase().trim();
+  const allowedRoles = allowed.map((r) => String(r).toLowerCase().trim());
 
-  if (!isAllowed) {
-    const target = defaultHomeForRole(userRole);
-    // Evita bucle si target coincide con la ruta actual
-    if (target === window.location.pathname) {
+  if (!allowedRoles.includes(currentRole)) {
+    console.warn(`[RoleRoute] Rol '${currentRole}' no autorizado para esta ruta. Permitidos:`, allowedRoles);
+    
+    // Si la ruta por defecto coincide con la ubicación actual, mandarlo al login para no ciclar
+    const destination = defaultHomeForRole(currentRole as Role);
+    if (destination === window.location.pathname) {
       return <Navigate to="/login" replace />;
     }
-    return <Navigate to={target} replace />;
+    return <Navigate to={destination} replace />;
   }
 
   return <>{children}</>;
