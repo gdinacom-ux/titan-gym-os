@@ -193,21 +193,30 @@ export const LoginPage: React.FC = () => {
             Cuentas Demo
           </p>
           <div className="grid grid-cols-2 gap-1.5">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.label}
-                type="button"
-                onClick={() => {
-                  setEmail(acc.email);
-                  setPassword(acc.pass);
-                  void submitLogin(acc.email, acc.pass, 'the-bullet-fit');
-                }}
-                className="px-2 py-1.5 rounded-lg border border-white/5 bg-white/[0.03] hover:bg-white/[0.08] text-[11px] text-zinc-300 text-left transition-colors truncate"
-              >
-                <div className="font-semibold text-amber-400 truncate">{acc.label}</div>
-                <div className="text-[10px] text-zinc-500 truncate">{acc.email}</div>
-              </button>
-            ))}
+            {DEMO_ACCOUNTS.map((acc) => {
+              const isSuper = acc.label.toLowerCase().includes('super');
+              return (
+                <button
+                  key={acc.label}
+                  type="button"
+                  onClick={() => {
+                    setEmail(acc.email);
+                    setPassword(acc.pass);
+                    if (isSuper) {
+                      setSelectedSlug('');
+                      void submitLogin(acc.email, acc.pass, '');
+                    } else {
+                      setSelectedSlug('the-bullet-fit');
+                      void submitLogin(acc.email, acc.pass, 'the-bullet-fit');
+                    }
+                  }}
+                  className="px-2 py-1.5 rounded-lg border border-white/5 bg-white/[0.03] hover:bg-white/[0.08] text-[11px] text-zinc-300 text-left transition-colors truncate cursor-pointer"
+                >
+                  <div className="font-semibold text-amber-400 truncate">{acc.label}</div>
+                  <div className="text-[10px] text-zinc-500 truncate">{acc.email}</div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
