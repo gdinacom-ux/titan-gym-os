@@ -11,18 +11,35 @@ import { OnboardingPage } from './pages/OnboardingPage';
 import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
 import { TrainerDashboard } from './pages/TrainerDashboard';
 import { useTitanStore } from './store/useTitanStore';
-import type { Role } from './types/titan';
 
-function defaultHomeForRole(role?: Role | string): string {
-  const r = String(role || '').toLowerCase().trim();
-  if (r === 'super_admin') return '/super-admin';
-  if (r === 'gym_admin') return '/admin';
-  if (r === 'trainer') return '/trainer';
-  if (r === 'athlete') return '/athlete';
-  return '/login'; // Si el rol es desconocido, nunca devolver /athlete por descarte
+function normalizeRole(role?: string | null): string {
+  if (!role) return '';
+  const r = String(role).toLowerCase().trim().replace(/[\s-]/g, '_');
+  if (r === 'admin') return 'gym_admin';
+  return r;
 }
 
-const RoleRoute: React.FC<{ allowed: Role[]; children: React.ReactNode }> = ({ allowed, children }) => {
+export function defaultHomeForRole(role?: string | null): string {
+  const r = normalizeRole(role);
+  switch (r) {
+    case 'super_admin':
+      return '/super-admin';
+    case 'gym_admin':
+    case 'staff':
+    case 'recepcion':
+      return '/admin';
+    case 'trainer':
+    case 'coach':
+      return '/trainer';
+    case 'athlete':
+    case 'atleta':
+      return '/athlete';
+    default:
+      return '/login';
+  }
+}
+
+const RoleRoute: React.FC<{ allowed: string[]; children: React.ReactNode }> = ({ allowed, children }) => {
   const user = useTitanStore((s) => s.user);
   const loadingSession = useTitanStore((s) => s.loadingSession);
 
@@ -38,16 +55,18 @@ const RoleRoute: React.FC<{ allowed: Role[]; children: React.ReactNode }> = ({ a
     return <Navigate to="/login" replace />;
   }
 
-  // Normalizar a minúsculas
-  const currentRole = String(user.role || '').toLowerCase().trim();
-  const allowedRoles = allowed.map((r) => String(r).toLowerCase().trim());
+  const currentRole = normalizeRole(user.role);
+  const normalizedAllowed = allowed.map((r) => normalizeRole(r));
 
-  if (!allowedRoles.includes(currentRole)) {
-    console.warn(`[RoleRoute] Rol '${currentRole}' no autorizado para esta ruta. Permitidos:`, allowedRoles);
-    
-    // Si la ruta por defecto coincide con la ubicación actual, mandarlo al login para no ciclar
-    const destination = defaultHomeForRole(currentRole as Role);
-    if (destination === window.location.pathname) {
+  // Super admin tiene acceso universal
+  if (currentRole === 'super_admin') {
+    return <>{children}</>;
+  }
+
+  if (!normalizedAllowed.includes(currentRole)) {
+    console.warn(`[RoleRoute] Rol '${currentRole}' no autorizado para esta ruta. Permitidos:`, normalizedAllowed);
+    const destination = defaultHomeForRole(currentRole);
+    if (window.location.pathname.startsWith(destination)) {
       return <Navigate to="/login" replace />;
     }
     return <Navigate to={destination} replace />;
@@ -76,7 +95,7 @@ export function App() {
           <Route
             path="/athlete/*"
             element={
-              <RoleRoute allowed={['athlete']}>
+              <RoleRoute allowed={['athlete', 'atleta']}>
                 <AthleteApp />
               </RoleRoute>
             }
@@ -84,7 +103,7 @@ export function App() {
           <Route
             path="/trainer/*"
             element={
-              <RoleRoute allowed={['trainer', 'gym_admin']}>
+              <RoleRoute allowed={['trainer', 'coach', 'gym_admin', 'admin']}>
                 <TrainerDashboard />
               </RoleRoute>
             }
@@ -92,7 +111,7 @@ export function App() {
           <Route
             path="/admin/*"
             element={
-              <RoleRoute allowed={['gym_admin', 'staff']}>
+              <RoleRoute allowed={['gym_admin', 'admin', 'staff', 'recepcion']}>
                 <GymAdminDashboard />
               </RoleRoute>
             }
