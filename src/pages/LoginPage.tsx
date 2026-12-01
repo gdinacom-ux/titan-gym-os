@@ -43,15 +43,31 @@ export const LoginPage: React.FC = () => {
     void fetchPublicTenants();
   }, [fetchPublicTenants]);
 
-  const activeBrand = publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0];
+  const activeBrand = (publicTenants && publicTenants.length > 0)
+    ? (publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0])
+    : null;
 
   useEffect(() => {
-    if (activeBrand) {
-      applyTenantTheme({
-        ...(activeBrand as unknown as Tenant),
-        palette: activeBrand.palette,
-        typography: activeBrand.typography,
-      });
+    if (activeBrand && typeof applyTenantTheme === 'function') {
+      try {
+        applyTenantTheme({
+          ...(activeBrand as unknown as Tenant),
+          palette: activeBrand.palette || {
+            primary: '#F59E0B',
+            accent: '#FDE047',
+            background: '#0A0B0E',
+            surface: '#12141A',
+            text: '#F4F4F5',
+          },
+          typography: activeBrand.typography || {
+            fontFamilyDisplay: 'Barlow Condensed, sans-serif',
+            fontFamilySans: 'Plus Jakarta Sans, sans-serif',
+            fontFamilyMono: 'JetBrains Mono, monospace',
+          },
+        });
+      } catch (err) {
+        console.warn('[LoginPage] Error al aplicar tema:', err);
+      }
     }
   }, [activeBrand]);
 
