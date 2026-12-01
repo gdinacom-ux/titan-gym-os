@@ -1,4 +1,4 @@
-import Reactimport React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, Lock, Mail, ArrowLeft } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
