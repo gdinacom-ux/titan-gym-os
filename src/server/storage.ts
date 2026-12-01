@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import crypto from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -13,9 +14,13 @@ function getSupabaseAdmin(): SupabaseClient {
     throw new Error('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY para subir archivos multimedia.');
   }
   supabaseAdmin = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return supabaseAdmin;
+  auth: { persistSession: false, autoRefreshToken: false },
+  realtime: {
+    params: {
+      eventsPerSecond: 0
+    }
+  }
+});
 }
 
 let ensureBucketPromise: Promise<void> | null = null;
