@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import type { Prisma } from '@prisma/client';
-import { pgPool, prisma } from '../src/server/prisma.ts';
+import { seed } from '../src/server/seedData.js'; // o seedData.ts según tus imports
 import { buildSeedDatabase } from '../src/server/seedData.ts';
 
 async function main() {
@@ -77,31 +77,39 @@ async function main() {
   }
 
   for (const u of seed.users) {
-    await prisma.user.upsert({
-      where: { email: u.email.toLowerCase() },
-      create: {
-        id: u.id,
-        tenantId: u.role === 'super_admin' ? null : u.tenantId,
-        email: u.email.toLowerCase(),
-        passwordHash: u.passwordHash,
-        salt: u.salt,
-        mustChangePassword: false,
-        role: u.role,
-        name: u.name,
-        avatarUrl: u.avatarUrl,
-        active: u.active,
-        assignedTrainerId: u.assignedTrainerId ?? null,
-        athleteProfile: u.athleteProfile
-          ? (u.athleteProfile as unknown as Prisma.InputJsonValue)
-          : undefined,
-        trainerProfile: u.trainerProfile
-          ? (u.trainerProfile as unknown as Prisma.InputJsonValue)
-          : undefined,
-        createdAt: new Date(u.createdAt),
-      },
-      update: {},
-    });
-  }
+  await prisma.user.upsert({
+    where: { id: u.id },
+    create: {
+      id: u.id,
+      tenantId: u.role === 'super_admin' ? null : u.tenantId,
+      email: u.email.toLowerCase(),
+      passwordHash: u.passwordHash,
+      salt: u.salt,
+      role: u.role,
+      name: u.name,
+      avatarUrl: u.avatarUrl,
+      active: u.active,
+      assignedTrainerId: u.assignedTrainerId ?? null,
+      athleteProfile: u.athleteProfile
+        ? (u.athleteProfile as unknown as Prisma.InputJsonValue)
+        : undefined,
+      trainerProfile: u.trainerProfile
+        ? (u.trainerProfile as unknown as Prisma.InputJsonValue)
+        : undefined,
+      createdAt: new Date(u.createdAt),
+    },
+    update: {
+      email: u.email.toLowerCase(),
+      tenantId: u.role === 'super_admin' ? null : u.tenantId,
+      passwordHash: u.passwordHash,
+      salt: u.salt,
+      role: u.role,
+      name: u.name,
+      avatarUrl: u.avatarUrl,
+      active: u.active,
+    },
+  });
+}
 
   for (const ex of seed.exercises) {
     await prisma.exercise.upsert({
@@ -243,5 +251,4 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
-    await pgPool.end();
   });

@@ -9,7 +9,7 @@ const DEMO_ACCOUNTS = [
   { label: 'Trainer / Coach', gym: 'The Bullet Fit', email: 'coach@thebulletfit.com', pass: 'Coach123!' },
   { label: 'Atleta (PWA)', gym: 'The Bullet Fit', email: 'atleta@thebulletfit.com', pass: 'Atleta123!' },
   { label: 'Recepción / Staff', gym: 'The Bullet Fit', email: 'recepcion@thebulletfit.com', pass: 'Staff123!' },
-  { label: 'Super Admin', gym: 'Plataforma Global', email: 'superadmin@titangym.io', pass: 'TitanSuper123!' },
+  { label: 'Super Admin', gym: 'Plataforma Global', email: 'superadmin@titangym.io', pass: 'Titan2026*' },
 ];
 
 function homeRouteForRole(role: User['role']): string {
