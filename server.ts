@@ -134,11 +134,27 @@ const requireAuth = asyncHandler(async (req: AuthedRequest, res: Response, next:
   return next();
 });
 
-function requireRoles(...roles: Role[]) {
+function requireRoles(...roles: (Role | string)[]) {
   return (req: AuthedRequest, res: Response, next: NextFunction) => {
-    if (!req.currentUser || !roles.includes(req.currentUser.role)) {
+    if (!req.currentUser) {
+      return sendError(res, 401, 'No autenticado.');
+    }
+
+    const currentRole = req.currentUser.role;
+
+    // Super Admin siempre tiene acceso a todas las rutas
+    if (currentRole === 'super_admin') {
+      return next();
+    }
+
+    // Normalizar alias: 'admin' y 'gym_admin' son equivalentes
+    const normalizedUserRole = currentRole === 'admin' ? 'gym_admin' : currentRole;
+    const normalizedAllowed = roles.map((r) => (r === 'admin' ? 'gym_admin' : r));
+
+    if (!normalizedAllowed.includes(normalizedUserRole)) {
       return sendError(res, 403, 'No tienes permisos suficientes para esta operación.');
     }
+
     return next();
   };
 }
