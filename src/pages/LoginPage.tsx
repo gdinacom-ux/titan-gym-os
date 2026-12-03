@@ -4,6 +4,7 @@ import { Lock, Mail, ArrowLeft, AlertCircle } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
 import { Tenant, User } from '../types/titan';
 
+const showDemoCredentials = import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true';
 const DEMO_ACCOUNTS = [
   { label: 'Gym Admin', gym: 'The Bullet Fit', email: 'admin@thebulletfit.com', pass: 'Admin123!' },
   { label: 'Trainer / Coach', gym: 'The Bullet Fit', email: 'coach@thebulletfit.com', pass: 'Coach123!' },
