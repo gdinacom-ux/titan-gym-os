@@ -6,10 +6,10 @@ import { Tenant, User } from '../types/titan';
 
 const showDemoCredentials = import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true';
 const DEMO_ACCOUNTS = [
-  { label: 'Gym Admin', gym: 'The Bullet Fit', email: 'admin@thebulletfit.com', pass: 'Admin123!' },
-  { label: 'Trainer / Coach', gym: 'The Bullet Fit', email: 'coach@thebulletfit.com', pass: 'Coach123!' },
-  { label: 'Atleta (PWA)', gym: 'The Bullet Fit', email: 'atleta@thebulletfit.com', pass: 'Atleta123!' },
-  { label: 'Recepción / Staff', gym: 'The Bullet Fit', email: 'recepcion@thebulletfit.com', pass: 'Staff123!' },
+  { label: 'Gym Admin', gym: 'The Bullet Fit', email: 'admin@thebulletfit.com', pass: 'Titan2026*' },
+  { label: 'Trainer / Coach', gym: 'The Bullet Fit', email: 'coach@thebulletfit.com', pass: 'Titan2026*' },
+  { label: 'Atleta (PWA)', gym: 'The Bullet Fit', email: 'atleta@thebulletfit.com', pass: 'Titan2026*' },
+  { label: 'Recepción / Staff', gym: 'The Bullet Fit', email: 'recepcion@thebulletfit.com', pass: 'Titan2026*' },
   { label: 'Super Admin', gym: 'Plataforma Global', email: 'superadmin@titangym.io', pass: 'Titan2026*' },
 ];
 
