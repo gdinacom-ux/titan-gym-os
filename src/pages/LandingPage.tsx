@@ -4,7 +4,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import type { SubscriptionPlan } from '../types/titan';
 
-const showDemoCredentials = import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true';
+const showDemoCredentials = import.meta.env.DEV && import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true';
 const HERO_IMG = '/src/assets/images/hero_titan_gym_1795133655814.jpg';
 const SQUAT_IMG = '/src/assets/images/exercise_barbell_squat_1795133652464.jpg';
 const SLED_IMG = '/src/assets/images/exercise_sled_sprint_1795133667399.jpg';
