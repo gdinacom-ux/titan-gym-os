@@ -24,18 +24,17 @@ function hashPassword(password: string): { salt: string; hash: string } {
 }
 
 async function main() {
-  console.log('🔄 Generando hash scrypt nativo para superadmin@titangym.io...');
-  const { salt, hash } = hashPassword('Titan2026*');
+  console.log('--- Sincronizando credenciales nativas (Titan2026*) ---');
 
+  // 1. Super Admin (Global sin tenant)
+  const superAdminCreds = hashPassword('Titan2026*');
   const superAdmin = await prisma.user.upsert({
-    where: {
-      email: 'superadmin@titangym.io',
-    },
+    where: { email: 'superadmin@titangym.io' },
     update: {
       role: 'super_admin',
       active: true,
-      salt,
-      passwordHash: hash,
+      salt: superAdminCreds.salt,
+      passwordHash: superAdminCreds.hash,
       tenantId: null,
     },
     create: {
@@ -44,23 +43,50 @@ async function main() {
       name: 'Super Administrador TITAN',
       role: 'super_admin',
       active: true,
-      salt,
-      passwordHash: hash,
+      salt: superAdminCreds.salt,
+      passwordHash: superAdminCreds.hash,
       tenantId: null,
       createdAt: new Date(),
     },
   });
+  console.log(`[OK] Super Admin sincronizado: ${superAdmin.email}`);
 
-  console.log('🚀 Super Admin creado/actualizado con éxito:');
-  console.log(`   - ID: ${superAdmin.id}`);
-  console.log(`   - Email: ${superAdmin.email}`);
-  console.log(`   - Rol: ${superAdmin.role}`);
-  console.log(`   - Contraseña activa: Titan2026*`);
+  // 2. Cuentas de sede The Bullet Fit
+  const gymEmails = [
+    'admin@thebulletfit.com',
+    'coach@thebulletfit.com',
+    'atleta@thebulletfit.com',
+    'recepcion@thebulletfit.com',
+  ];
+
+  for (const email of gymEmails) {
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
+
+    if (!user) {
+      console.log(`[!] Usuario no encontrado en BD: ${email}`);
+      continue;
+    }
+
+    const { salt, hash } = hashPassword('Titan2026*');
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        salt,
+        passwordHash: hash,
+        active: true,
+      },
+    });
+
+    console.log(`[OK] Usuario actualizado: ${user.email} (${user.role})`);
+  }
 }
 
 main()
   .catch((err) => {
-    console.error('❌ Error en ejecución:', err);
+    console.error('Error en ejecución:', err);
     process.exit(1);
   })
   .finally(async () => {
