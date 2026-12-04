@@ -701,6 +701,7 @@ export const GymAdminDashboard: React.FC = () => {
                           <option value="athlete">Atleta</option>
                           <option value="trainer">Trainer / Coach</option>
                           <option value="staff">Recepción / Staff</option>
+                          <option value="gym_admin">Administrador (Gym Admin)</option>
                         </select>
                       </div>
                     )}
