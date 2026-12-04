@@ -1591,7 +1591,7 @@ async function startServer() {
         name: z.string().min(2).max(100),
         email: z.string().email(),
         password: strongPasswordSchema,
-        role: z.enum(['athlete', 'trainer', 'staff']),
+        role: z.enum(['athlete', 'trainer', 'staff', 'gym_admin']),
         assignedTrainerId: z.string().optional(),
         membershipPlanId: z.string().optional(),
         assignedProgramId: z.string().optional(),
@@ -1715,6 +1715,7 @@ async function startServer() {
         athlete: 'Atleta',
         trainer: 'Entrenador / Coach',
         staff: 'Recepción / Staff',
+        gym_admin: 'Administrador (Gym Admin)',
       };
       void mailService.sendWelcomeMemberEmail({
         to: createdRow.email,
@@ -1768,7 +1769,7 @@ async function startServer() {
         if (
           me.role === 'gym_admin' &&
           typeof body.role === 'string' &&
-          ['athlete', 'trainer', 'staff'].includes(body.role) &&
+          ['athlete', 'trainer', 'staff', 'gym_admin'].includes(body.role) &&
           target.id !== me.id
         ) {
           updateData.role = body.role;
