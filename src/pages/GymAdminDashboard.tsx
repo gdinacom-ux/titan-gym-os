@@ -88,7 +88,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRole, setNewRole] = useState<'athlete' | 'trainer' | 'staff'>('athlete');
+  const [newRole, setNewRole] = useState<'athlete' | 'trainer' | 'staff' | 'gym_admin'>('athlete');
   const [newCoachId, setNewCoachId] = useState('');
   const [newPlanId, setNewPlanId] = useState('');
   const [newProgramId, setNewProgramId] = useState('');
