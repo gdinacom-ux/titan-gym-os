@@ -695,7 +695,7 @@ export const GymAdminDashboard: React.FC = () => {
                         <label className="block text-xs text-zinc-400 mb-1">Rol</label>
                         <select
                           value={editUserRole}
-                          onChange={(e) => setEditUserRole(e.target.value as 'athlete' | 'trainer' | 'staff')}
+                          onChange={(e) => setEditUserRole(e.target.value as 'athlete' | 'trainer' | 'staff' | 'gym_admin')}
                           className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
                         >
                           <option value="athlete">Atleta</option>
@@ -1027,6 +1027,7 @@ export const GymAdminDashboard: React.FC = () => {
                       <option value="athlete">Atleta</option>
                       <option value="trainer">Trainer / Coach</option>
                       <option value="staff">Recepción / Staff</option>
+                      <option value="gym_admin">Administrador (Gym Admin)</option>
                     </select>
                   )}
                   {(isStaff || newRole === 'athlete') && (
