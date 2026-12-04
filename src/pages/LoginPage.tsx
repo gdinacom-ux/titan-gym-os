@@ -27,7 +27,7 @@ export const LoginPage: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedSlug, setSelectedSlug] = useState('the-bullet-fit');
+  const [selectedSlug, setSelectedSlug] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -36,8 +36,8 @@ export const LoginPage: React.FC = () => {
   }, [fetchPublicTenants]);
 
   const activeBrand =
-    publicTenants && publicTenants.length > 0
-      ? publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0]
+    publicTenants && publicTenants.length > 0 && selectedSlug
+      ? publicTenants.find((t) => t.slug === selectedSlug) || null
       : null;
 
   useEffect(() => {
@@ -54,6 +54,7 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     setError('');
     try {
+      const activeSlug = slugOverride !== undefined ? slugOverride : selectedSlug;
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -61,7 +62,7 @@ export const LoginPage: React.FC = () => {
         body: JSON.stringify({
           email: loginEmail.trim().toLowerCase(),
           password: loginPass,
-          tenantSlug: slugOverride || selectedSlug,
+          tenantSlug: activeSlug || undefined,
         }),
       });
 
@@ -109,7 +110,7 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md bg-[#12141A] border border-white/10 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
         <div className="mb-6 text-center">
           <h1 className="text-2xl font-bold tracking-tight text-white mb-1">
-            {activeBrand?.brandName || 'Iniciar Sesión'}
+            {activeBrand?.brandName || 'Titan Gym OS'}
           </h1>
           <p className="text-xs text-zinc-400">Ingresa tus credenciales para acceder a la plataforma</p>
         </div>
@@ -129,7 +130,7 @@ export const LoginPage: React.FC = () => {
               onChange={(e) => setSelectedSlug(e.target.value)}
               className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white outline-none focus:border-amber-500 transition-colors"
             >
-              <option value="the-bullet-fit">The Bullet Fit (Principal)</option>
+              <option value="">Plataforma Global (Super Admin)</option>
               {publicTenants?.map((t) => (
                 <option key={t.id} value={t.slug}>
                   {t.brandName}
