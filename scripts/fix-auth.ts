@@ -1,95 +1,113 @@
-﻿import 'dotenv/config';
-import crypto from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import pg from 'pg';
+import 'dotenv/config';
+import { ensureDatabaseConnection, pgPool, prisma } from '../src/server/prisma.ts';
 
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-  throw new Error('DATABASE_URL no está definida en .env');
-}
-
-const pool = new pg.Pool({
-  connectionString,
-  ssl: { rejectUnauthorized: false },
-});
-
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
-
-function hashPassword(password: string): { salt: string; hash: string } {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return { salt, hash };
-}
+const REFERENCE_ADMIN_EMAIL = 'gdinacom@gmail.com';
+const SUPER_ADMIN_EMAIL = 'superadmin@titangym.io';
+const SUPER_ADMIN_DEFAULT_ID = 'usr-super-admin';
 
 async function main() {
-  console.log('--- Sincronizando credenciales nativas (Titan2026*) ---');
+  const connMode = await ensureDatabaseConnection();
+  if (connMode === 'error') {
+    throw new Error(
+      'No se pudo establecer conexión con PostgreSQL/Supabase. Verifica DATABASE_URL o DIRECT_URL.',
+    );
+  }
 
-  // 1. Super Admin (Global sin tenant)
-  const superAdminCreds = hashPassword('Titan2026*');
-  const superAdmin = await prisma.user.upsert({
-    where: { email: 'superadmin@titangym.io' },
-    update: {
-      role: 'super_admin',
-      active: true,
-      salt: superAdminCreds.salt,
-      passwordHash: superAdminCreds.hash,
-      tenantId: null,
+  console.log(`[fix-auth] Conectado a PostgreSQL (modo: ${connMode}).`);
+
+  const referenceUser = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: REFERENCE_ADMIN_EMAIL,
+        mode: 'insensitive',
+      },
     },
-    create: {
-      id: 'usr-super-admin',
-      email: 'superadmin@titangym.io',
-      name: 'Super Administrador TITAN',
-      role: 'super_admin',
-      active: true,
-      salt: superAdminCreds.salt,
-      passwordHash: superAdminCreds.hash,
-      tenantId: null,
-      createdAt: new Date(),
+    select: {
+      id: true,
+      email: true,
+      salt: true,
+      passwordHash: true,
     },
   });
-  console.log(`[OK] Super Admin sincronizado: ${superAdmin.email}`);
 
-  // 2. Cuentas de sede The Bullet Fit
-  const gymEmails = [
-    'admin@thebulletfit.com',
-    'coach@thebulletfit.com',
-    'atleta@thebulletfit.com',
-    'recepcion@thebulletfit.com',
-  ];
-
-  for (const email of gymEmails) {
-    const user = await prisma.user.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' } },
-    });
-
-    if (!user) {
-      console.log(`[!] Usuario no encontrado en BD: ${email}`);
-      continue;
-    }
-
-    const { salt, hash } = hashPassword('Titan2026*');
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        salt,
-        passwordHash: hash,
-        active: true,
-      },
-    });
-
-    console.log(`[OK] Usuario actualizado: ${user.email} (${user.role})`);
+  if (!referenceUser || !referenceUser.salt || !referenceUser.passwordHash) {
+    throw new Error(
+      `No se encontró el usuario de referencia "${REFERENCE_ADMIN_EMAIL}" con credenciales válidas en Supabase.`,
+    );
   }
+
+  const existingSuperAdmin = await prisma.user.findFirst({
+    where: {
+      OR: [
+        {
+          email: {
+            equals: SUPER_ADMIN_EMAIL,
+            mode: 'insensitive',
+          },
+        },
+        { id: SUPER_ADMIN_DEFAULT_ID },
+      ],
+    },
+    select: {
+      id: true,
+      email: true,
+    },
+  });
+
+  const targetId = existingSuperAdmin?.id ?? SUPER_ADMIN_DEFAULT_ID;
+
+  const syncedSuperAdmin = await prisma.user.upsert({
+    where: { id: targetId },
+    create: {
+      id: targetId,
+      tenantId: null,
+      email: SUPER_ADMIN_EMAIL,
+      name: 'Dirección Plataforma TITAN',
+      role: 'super_admin',
+      active: true,
+      salt: referenceUser.salt,
+      passwordHash: referenceUser.passwordHash,
+      mustChangePassword: false,
+      avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
+    },
+    update: {
+      tenantId: null,
+      email: SUPER_ADMIN_EMAIL,
+      name: 'Dirección Plataforma TITAN',
+      role: 'super_admin',
+      active: true,
+      salt: referenceUser.salt,
+      passwordHash: referenceUser.passwordHash,
+      mustChangePassword: false,
+    },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      active: true,
+      tenantId: true,
+      createdAt: true,
+    },
+  });
+
+  console.log('[fix-auth] Super Admin sincronizado y listo para producción:', {
+    id: syncedSuperAdmin.id,
+    email: syncedSuperAdmin.email,
+    name: syncedSuperAdmin.name,
+    role: syncedSuperAdmin.role,
+    active: syncedSuperAdmin.active,
+    tenantId: syncedSuperAdmin.tenantId,
+    syncedFrom: referenceUser.email,
+  });
 }
 
 main()
   .catch((err) => {
-    console.error('Error en ejecución:', err);
-    process.exit(1);
+    console.error('[fix-auth] Error:', err instanceof Error ? err.message : err);
+    process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
-    await pool.end();
+    await prisma.$disconnect().catch(() => {});
+    await pgPool.end().catch(() => {});
   });

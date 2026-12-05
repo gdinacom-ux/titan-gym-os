@@ -323,7 +323,7 @@ export function buildSeedDatabase(): TitanDatabase {
       id: 'usr-super-admin',
       tenantId: 'platform',
       email: 'superadmin@titangym.io',
-      password: 'TitanSuper123!',
+      password: process.env.SUPER_ADMIN_PASSWORD || 'Titan2026*',
       role: 'super_admin',
       name: 'Dirección Plataforma TITAN',
       avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',

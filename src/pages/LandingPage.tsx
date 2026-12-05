@@ -4,7 +4,6 @@ import { ArrowRight, Check } from 'lucide-react';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import type { SubscriptionPlan } from '../types/titan';
 
-const showDemoCredentials = import.meta.env.DEV && import.meta.env.VITE_SHOW_DEMO_CREDENTIALS === 'true';
 const HERO_IMG = '/src/assets/images/hero_titan_gym_1795133655814.jpg';
 const SQUAT_IMG = '/src/assets/images/exercise_barbell_squat_1795133652464.jpg';
 const SLED_IMG = '/src/assets/images/exercise_sled_sprint_1795133667399.jpg';
@@ -133,15 +132,12 @@ export const LandingPage: React.FC = () => {
                   <span>Iniciar prueba de 14 días</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-
-                {showDemoCredentials && (
-                  <Link
-                    to="/login"
-                    className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 min-h-[48px] text-sm font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Probar cuentas demo
-                  </Link>
-                )}
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 min-h-[48px] text-sm font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+                >
+                  Iniciar sesión
+                </Link>
               </div>
             </div>
 
@@ -159,95 +155,188 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
           </div>
-        </section>
 
-        {/* Capacidades */}
-        <section id="capacidades" className="max-w-7xl mx-auto px-6 py-16 border-t border-white/10">
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-amber-400 mb-2">
-              Arquitectura de Alto Desempeño
-            </h2>
-            <p className="font-display text-3xl font-bold tracking-tight text-white">
-              Todo lo que necesitas para operar sin fricción técnica
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-6">
-              <h3 className="text-lg font-bold text-white mb-2">PWA Offline-First</h3>
-              <p className="text-sm text-zinc-400">
-                Tus atletas y entrenadores registran series, RPE y descansos en el suelo de la sala, incluso con caídas totales de conectividad.
-              </p>
+          {/* 4-column metric proof strip below hero split */}
+          <div className="mt-12 pt-8 border-t border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-8">
+            <div>
+              <p className="font-mono-tabular text-2xl font-bold text-white">100% Aislado</p>
+              <p className="text-xs text-zinc-400 mt-1">Row-level tenant_id en cada consulta y sesión JWT</p>
             </div>
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-6">
-              <h3 className="text-lg font-bold text-white mb-2">Multi-Tenant Seguro</h3>
-              <p className="text-sm text-zinc-400">
-                Aislamiento estricto de base de datos por gimnasio con control de acceso basado en roles (RBAC) para proteger la información de tus atletas.
-              </p>
+            <div>
+              <p className="font-mono-tabular text-2xl font-bold text-white">&lt; 2 seg</p>
+              <p className="text-xs text-zinc-400 mt-1">Sincronización en tiempo real coach → atleta</p>
             </div>
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-6">
-              <h3 className="text-lg font-bold text-white mb-2">White-Label Total</h3>
-              <p className="text-sm text-zinc-400">
-                Personaliza logotipo, colores y banners de cada sede sin perder la centralización técnica ni el control global.
-              </p>
+            <div>
+              <p className="font-mono-tabular text-2xl font-bold text-white">Offline-First</p>
+              <p className="text-xs text-zinc-400 mt-1">Ejecución y temporizador de descanso sin señal Wi-Fi</p>
+            </div>
+            <div>
+              <p className="font-mono-tabular text-2xl font-bold text-white">5 Roles RBAC</p>
+              <p className="text-xs text-zinc-400 mt-1">Super Admin, Gym Admin, Coach, Atleta y Recepción</p>
             </div>
           </div>
         </section>
 
-        {/* Planes de Suscripción */}
-        <section id="planes" className="max-w-7xl mx-auto px-6 py-16 border-t border-white/10">
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-amber-400 mb-2">
-              Suscripciones Flexibles
+        {/* Capabilities Bento */}
+        <section id="capacidades" className="max-w-7xl mx-auto px-6 py-16 border-t border-white/10 space-y-10">
+          <div className="max-w-2xl space-y-2">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+              Operación completa por rol en un único despliegue
             </h2>
-            <p className="font-display text-3xl font-bold tracking-tight text-white">
-              Escala según el número de atletas activos
+            <p className="text-sm text-zinc-400">
+              Diseñado primero para la mano del atleta en sala y con control analítico completo para entrenadores y dueños de gimnasio.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {plans.map((plan) => (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-[#12141A] overflow-hidden grid grid-cols-1 md:grid-cols-2">
+              <div className="p-6 flex flex-col justify-between space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-mono-tabular text-amber-400">01. App PWA del Atleta</p>
+                  <h3 className="text-xl font-bold text-white">Claridad total entre series</h3>
+                  <p className="text-sm text-zinc-300 leading-relaxed">
+                    Botones táctiles de 48 px, demostración técnica integrada, temporizador de descanso con vibración háptica y registro de RPE con detección automática de fatiga para sugerir descarga.
+                  </p>
+                </div>
+                <p className="text-xs text-zinc-400 font-mono-tabular">
+                  Caché local · Cola de sincronización · Gráfico de peso y volumen
+                </p>
+              </div>
+              <div className="min-h-[240px]">
+                <img
+                  src={SQUAT_IMG}
+                  alt="Atleta ejecutando sentadilla con barra"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-[#12141A] p-6 flex flex-col justify-between space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-mono-tabular text-amber-400">02. Panel del Coach</p>
+                <h3 className="text-xl font-bold text-white">Programación semanal ágil</h3>
+                <p className="text-sm text-zinc-300 leading-relaxed">
+                  Clona semanas completas en un clic, prescribe series, repeticiones, kg, descanso y tempo, revisa notas de RPE y chatea 1-a-1 con tus atletas asignados.
+                </p>
+              </div>
+              <p className="text-xs text-zinc-400 font-mono-tabular">
+                Notas privadas · Exportación PDF · Chat en vivo
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-[#12141A] p-6 flex flex-col justify-between space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-mono-tabular text-amber-400">03. Panel Gym Admin</p>
+                <h3 className="text-xl font-bold text-white">KPIs, retención y marca propia</h3>
+                <p className="text-sm text-zinc-300 leading-relaxed">
+                  Detecta atletas inactivos mayores a 7 días y membresías vencidas, personaliza logotipo y paleta CSS en vivo e impersona la vista de atleta de forma auditada.
+                </p>
+              </div>
+              <p className="text-xs text-zinc-400 font-mono-tabular">
+                AuditLog · Reportes CSV · Impersonación segura
+              </p>
+            </div>
+
+            <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-[#12141A] overflow-hidden grid grid-cols-1 md:grid-cols-2">
+              <div className="min-h-[220px]">
+                <img
+                  src={SLED_IMG}
+                  alt="Entrenamiento metabólico con trineo en pista"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="p-6 flex flex-col justify-between space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-mono-tabular text-amber-400">04. Seguridad & Privacidad</p>
+                  <h3 className="text-xl font-bold text-white">Aislamiento estricto por gimnasio</h3>
+                  <p className="text-sm text-zinc-300 leading-relaxed">
+                    Bloqueo automático tras 5 intentos fallidos de acceso, tokens JWT cortos con cookies httpOnly, exportación GDPR y prohibición estricta de chat entre atletas.
+                  </p>
+                </div>
+                <p className="text-xs text-zinc-400 font-mono-tabular">
+                  Scrypt + TimingSafe · Validación Zod · Cero fugas entre tenants
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Multi-Tenant Architecture */}
+        <section id="arquitectura" className="max-w-7xl mx-auto px-6 py-16 border-t border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-5 space-y-3">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+              Un despliegue, múltiples gimnasios con identidad propia
+            </h2>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              Al iniciar sesión, la interfaz aplica automáticamente la tipografía, el logotipo y las variables de color de cada gimnasio sin recargar la página.
+            </p>
+          </div>
+
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {[
+              { name: 'The Bullet Fit', color: '#F59E0B', plan: 'Plan Elite · Bogotá', slug: 'the-bullet-fit' },
+              { name: 'Iron Vault', color: '#38BDF8', plan: 'Plan Pro · CDMX', slug: 'iron-vault' },
+              { name: 'Apex Barbell', color: '#10B981', plan: 'Trial 14 días · Madrid', slug: 'apex-barbell' },
+            ].map((gym) => (
+              <div key={gym.slug} className="rounded-2xl border border-white/10 bg-[#12141A] p-5 space-y-3">
+                <div className="w-8 h-1.5 rounded-full" style={{ backgroundColor: gym.color }} />
+                <div>
+                  <h3 className="text-base font-bold text-white">{gym.name}</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">{gym.plan}</p>
+                </div>
+                <p className="font-mono-tabular text-xs text-zinc-500">/{gym.slug}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Pricing */}
+        <section id="planes" className="max-w-7xl mx-auto px-6 py-16 border-t border-white/10 space-y-10">
+          <div className="max-w-xl space-y-2">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+              Planes escalables según el tamaño de tu club
+            </h2>
+            <p className="text-sm text-zinc-400">
+              Incluye 14 días de prueba completa con asistente de personalización de marca.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {plans.map((p) => (
               <div
-                key={plan.id}
-                className={`rounded-2xl border p-8 flex flex-col justify-between ${
-                  plan.highlight
-                    ? 'border-amber-500/50 bg-amber-500/[0.03] shadow-lg shadow-amber-500/5'
-                    : 'border-white/10 bg-white/[0.02]'
+                key={p.id}
+                className={`rounded-2xl border p-6 flex flex-col justify-between space-y-6 ${
+                  p.highlight ? 'border-amber-500/50 bg-[#15171E]' : 'border-white/10 bg-[#12141A]'
                 }`}
               >
-                <div>
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-display text-xl font-bold text-white">{plan.name}</h3>
-                    {plan.highlight && (
-                      <span className="text-[10px] uppercase font-mono-tabular tracking-wider bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full border border-amber-500/30">
-                        Popular
-                      </span>
-                    )}
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-lg font-bold text-white">{p.name}</h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">{p.audience}</p>
                   </div>
-                  <p className="text-xs text-zinc-400 mb-6">{plan.audience}</p>
-                  <div className="flex items-baseline gap-1 mb-6">
-                    <span className="font-display text-4xl font-bold text-white">${plan.priceUsd}</span>
-                    <span className="text-xs text-zinc-400">/mes</span>
-                  </div>
-                  <ul className="space-y-3 mb-8">
-                    {plan.features.map((feat, idx) => (
-                      <li key={idx} className="flex items-center gap-2 text-xs text-zinc-300">
-                        <Check className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>{feat}</span>
+                  <p className="font-mono-tabular text-3xl font-bold text-white">
+                    ${p.priceUsd} / {p.billingCycle === 'annual' ? 'año' : 'mes'}
+                  </p>
+                  <ul className="space-y-2.5 text-sm text-zinc-300">
+                    {p.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <span>{f}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-
                 <Link
                   to="/onboarding"
-                  className={`w-full py-3 rounded-xl text-center text-xs font-semibold transition-colors ${
-                    plan.highlight
+                  className={`w-full min-h-[48px] rounded-xl flex items-center justify-center text-sm font-semibold transition-colors ${
+                    p.highlight
                       ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
                       : 'border border-white/15 bg-white/5 text-white hover:bg-white/10'
                   }`}
                 >
-                  Comenzar ahora
+                  Comenzar prueba
                 </Link>
               </div>
             ))}
@@ -255,9 +344,14 @@ export const LandingPage: React.FC = () => {
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
-        <p>© {new Date().getFullYear()} Titan Gym OS. Todos los derechos reservados.</p>
+      <footer className="border-t border-white/10 py-8 px-6">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
+          <span>TITAN GYM OS · Plataforma Multi-Tenant White-Label</span>
+          <div className="flex items-center gap-6">
+            <Link to="/login" className="hover:text-zinc-300">Acceso</Link>
+            <Link to="/onboarding" className="hover:text-zinc-300">Alta de Gimnasio</Link>
+          </div>
+        </div>
       </footer>
     </div>
   );

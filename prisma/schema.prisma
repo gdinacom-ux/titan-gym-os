@@ -98,14 +98,19 @@ model Program {
   tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name               String
   description        String?
+  category           String   @default("Fuerza & Hipertrofia")
+  level              String   @default("intermediate")
   durationWeeks      Int
   goal               String
   assignedAthleteIds String[]
   createdByTrainerId String
+  active             Boolean  @default(true)
   weeks              Json
+  createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, active])
 }
 
 model WorkoutLog {

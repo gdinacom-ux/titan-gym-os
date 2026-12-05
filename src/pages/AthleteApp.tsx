@@ -24,8 +24,10 @@ import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgressRing } from '../components/ProgressRing';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { WorkoutTimer } from '../components/WorkoutTimer';
+import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
+import { ExerciseTechniqueModal } from '../components/programs/ExerciseTechniqueModal';
 import { useTitanStore } from '../store/useTitanStore';
-import type { Exercise, Measurement, Program, ProgramDay, User, WorkoutLog } from '../types/titan';
+import type { Exercise, Measurement, Prescription, Program, ProgramDay, User, WorkoutLog } from '../types/titan';
 
 type AthleteTab = 'hoy' | 'semana' | 'progreso' | 'coach' | 'perfil';
 
@@ -74,10 +76,15 @@ export const AthleteApp: React.FC = () => {
   const [sessionNotes, setSessionNotes] = useState('');
   const [sessionDoneFeedback, setSessionDoneFeedback] = useState(false);
   const [activeTimer, setActiveTimer] = useState<{ seconds: number; name: string } | null>(null);
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
   const [selectedDayNum, setSelectedDayNum] = useState<number>(() => {
     const d = new Date().getDay();
     return d === 0 ? 7 : d;
   });
+  const [inspectedPrescription, setInspectedPrescription] = useState<{
+    exercise?: Exercise;
+    prescription: Prescription;
+  } | null>(null);
 
   // Measurement maintenance state
   const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -337,9 +344,11 @@ export const AthleteApp: React.FC = () => {
   };
 
   const todayWeekDay = todayData?.dayOfWeek || 1;
-  const weekDays = todayData?.program?.weeks[0]?.days || [];
+  const programWeeks = todayData?.program?.weeks || [];
+  const safeWeekIdx = selectedWeekIdx < programWeeks.length ? selectedWeekIdx : 0;
+  const weekDays = programWeeks[safeWeekIdx]?.days || [];
   const inspectedDay = weekDays.find((d) => d.dayOfWeek === selectedDayNum) || null;
-  const isFutureDay = selectedDayNum > todayWeekDay;
+  const isFutureDay = safeWeekIdx > 0 || selectedDayNum > todayWeekDay;
 
   return (
     <div className="min-h-screen pb-24 md:pb-12" style={{ backgroundColor: 'var(--titan-bg)' }}>
@@ -533,7 +542,7 @@ export const AthleteApp: React.FC = () => {
                       <ExerciseCard
                         key={pr.id}
                         prescription={pr}
-                        exercise={exerciseMap.get(pr.exerciseId)}
+                        exercise={exerciseMap.get(pr.exerciseId) || pr.exercise}
                         completed={completedIds.includes(pr.id)}
                         onToggleComplete={() => handleToggleExercise(pr.id)}
                         onStartRest={(sec, name) => setActiveTimer({ seconds: sec, name })}
@@ -601,19 +610,37 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: MI SEMANA */}
         {tab === 'semana' && (
           <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-2xl font-bold text-white">Mi semana de entrenamiento</h2>
-                <p className="text-xs text-zinc-400">Días futuros en solo lectura · Días pasados consultables</p>
+                <p className="text-xs text-zinc-400">
+                  Toca cualquier ejercicio para ver su GIF técnico · Días futuros en solo lectura
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleDownloadProgramPdf()}
-                className="min-h-[40px] px-3.5 rounded-xl border border-white/10 bg-white/5 text-xs font-medium text-white flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>PDF</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {programWeeks.length > 1 && (
+                  <select
+                    aria-label="Seleccionar semana del programa"
+                    value={safeWeekIdx}
+                    onChange={(e) => setSelectedWeekIdx(Number(e.target.value))}
+                    className="min-h-[40px] rounded-xl border border-white/10 bg-[#12141A] px-3 text-xs font-mono-tabular text-white"
+                  >
+                    {programWeeks.map((wk, idx) => (
+                      <option key={wk.id} value={idx}>
+                        Semana {wk.weekNumber}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadProgramPdf()}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-white/10 bg-white/5 text-xs font-medium text-white flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>PDF</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
@@ -621,8 +648,8 @@ export const AthleteApp: React.FC = () => {
                 const dayNum = idx + 1;
                 const selected = selectedDayNum === dayNum;
                 const dayObj = weekDays.find((d) => d.dayOfWeek === dayNum);
-                const isToday = dayNum === todayWeekDay;
-                const future = dayNum > todayWeekDay;
+                const isToday = safeWeekIdx === 0 && dayNum === todayWeekDay;
+                const future = safeWeekIdx > 0 || dayNum > todayWeekDay;
                 const completedDay = logs.some((l) => l.dayId === dayObj?.id && l.completed);
 
                 return (
@@ -670,22 +697,57 @@ export const AthleteApp: React.FC = () => {
                 ) : (
                   <div className="divide-y divide-white/10">
                     {inspectedDay.prescriptions.map((pr) => {
-                      const ex = exerciseMap.get(pr.exerciseId);
+                      const ex = exerciseMap.get(pr.exerciseId) || pr.exercise;
+                      const loadText =
+                        pr.targetWeight ||
+                        pr.rpe ||
+                        (pr.weightKg > 0 ? `${pr.weightKg}kg` : 'Corporal');
                       return (
-                        <div key={pr.id} className="py-3 flex items-center justify-between gap-4">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-white truncate">{ex?.name || pr.exerciseId}</p>
-                            <p className="text-xs text-zinc-400">{pr.notes || ex?.muscleGroup}</p>
+                        <button
+                          key={pr.id}
+                          type="button"
+                          onClick={() => setInspectedPrescription({ exercise: ex, prescription: pr })}
+                          className="w-full py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 text-left hover:bg-white/5 transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <ExerciseMediaPreview
+                              exercise={ex}
+                              compact
+                              className="w-12 h-12 rounded-xl"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {ex?.name || pr.exerciseId}
+                              </p>
+                              <p className="text-xs text-zinc-400 truncate">
+                                {ex?.muscleGroup || 'Fuerza'}
+                                {pr.notes ? ` · ${pr.notes}` : ''}
+                              </p>
+                            </div>
                           </div>
-                          <span className="font-mono-tabular text-xs font-semibold text-zinc-200 shrink-0">
-                            {pr.sets} × {pr.reps} · {pr.weightKg}kg
-                          </span>
-                        </div>
+                          <div className="text-right shrink-0">
+                            <span className="block font-mono-tabular text-xs font-semibold text-zinc-200">
+                              {pr.sets} × {pr.reps} · {loadText}
+                            </span>
+                            <span className="block font-mono-tabular text-[11px] text-zinc-500">
+                              Descanso {pr.restSec}s
+                            </span>
+                          </div>
+                        </button>
                       );
                     })}
                   </div>
                 )}
               </div>
+            )}
+
+            {inspectedPrescription && (
+              <ExerciseTechniqueModal
+                open={Boolean(inspectedPrescription)}
+                exercise={inspectedPrescription.exercise}
+                prescription={inspectedPrescription.prescription}
+                onClose={() => setInspectedPrescription(null)}
+              />
             )}
           </div>
         )}

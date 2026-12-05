@@ -72,7 +72,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
-  const [editUserRole, setEditUserRole] = useState<'athlete' | 'trainer' | 'staff'>('athlete');
+  const [editUserRole, setEditUserRole] = useState<'athlete' | 'trainer' | 'staff' | 'gym_admin'>('athlete');
   const [editUserCoachId, setEditUserCoachId] = useState('');
   const [editUserPlanId, setEditUserPlanId] = useState('');
   const [editUserProgramId, setEditUserProgramId] = useState('');
@@ -208,7 +208,9 @@ export const GymAdminDashboard: React.FC = () => {
     setEditingUser(u);
     setEditUserName(u.name);
     setEditUserEmail(u.email);
-    setEditUserRole((u.role === 'trainer' || u.role === 'staff' ? u.role : 'athlete'));
+    setEditUserRole(
+      u.role === 'trainer' || u.role === 'staff' || u.role === 'gym_admin' ? u.role : 'athlete',
+    );
     setEditUserCoachId(u.assignedTrainerId || '');
     setEditUserPlanId(u.athleteProfile?.membershipPlanId || '');
     setEditUserProgramId(u.role === 'athlete' ? getAssignedProgramId(u.id) : '');
@@ -231,7 +233,7 @@ export const GymAdminDashboard: React.FC = () => {
         assignedTrainerId: editUserCoachId,
         active: editUserActive,
       };
-      if (!isStaff && editingUser.id !== user?.id && editingUser.role !== 'gym_admin') {
+      if (!isStaff && editingUser.id !== user?.id) {
         payload.role = editUserRole;
       }
       if (editingUser.athleteProfile) {
@@ -690,12 +692,14 @@ export const GymAdminDashboard: React.FC = () => {
                         className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
                       />
                     </div>
-                    {!isStaff && editingUser.id !== user?.id && editingUser.role !== 'gym_admin' && (
+                    {!isStaff && editingUser.id !== user?.id && (
                       <div>
                         <label className="block text-xs text-zinc-400 mb-1">Rol</label>
                         <select
                           value={editUserRole}
-                          onChange={(e) => setEditUserRole(e.target.value as 'athlete' | 'trainer' | 'staff' | 'gym_admin')}
+                          onChange={(e) =>
+                            setEditUserRole(e.target.value as 'athlete' | 'trainer' | 'staff' | 'gym_admin')
+                          }
                           className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
                         >
                           <option value="athlete">Atleta</option>
@@ -1308,6 +1312,7 @@ export const GymAdminDashboard: React.FC = () => {
           {section === 'programs' && (
             <ProgramMaintenancePanel
               programs={programs}
+              exercises={exercises}
               athletes={athletes}
               onProgramsChange={setPrograms}
               onNotice={setNotice}

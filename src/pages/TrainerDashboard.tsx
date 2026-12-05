@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Calendar,
   Copy,
   Dumbbell,
   FolderKanban,
+  Layers,
   MessageSquare,
   Pencil,
   Plus,
   Save,
+  Search,
   Trash2,
   Users,
   X,
@@ -17,6 +21,10 @@ import { BrandHeader } from '../components/BrandHeader';
 import { ChatPanel } from '../components/ChatPanel';
 import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
 import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
+import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
+import { ExercisePickerModal } from '../components/programs/ExercisePickerModal';
+import { ExerciseTechniqueModal } from '../components/programs/ExerciseTechniqueModal';
+import { ProgramBuilderModal } from '../components/programs/ProgramBuilderModal';
 import { useTitanStore } from '../store/useTitanStore';
 import type { Exercise, Prescription, Program, ProgramDay, User, WorkoutLog } from '../types/titan';
 
@@ -49,8 +57,15 @@ export const TrainerDashboard: React.FC = () => {
   const [newKg, setNewKg] = useState(100);
   const [newRest, setNewRest] = useState(90);
   const [newTempo, setNewTempo] = useState('3-0-1-0');
+  const [newRpe, setNewRpe] = useState('');
   const [newNotes, setNewNotes] = useState('');
   const [editingPrescriptionId, setEditingPrescriptionId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [techniquePreview, setTechniquePreview] = useState<{
+    exercise?: Exercise;
+    prescription?: Prescription;
+  } | null>(null);
 
   // Day metadata editing
   const [editingDayMeta, setEditingDayMeta] = useState(false);
@@ -151,6 +166,7 @@ export const TrainerDashboard: React.FC = () => {
     setNewKg(100);
     setNewRest(90);
     setNewTempo('3-0-1-0');
+    setNewRpe('');
     setNewNotes('');
   };
 
@@ -162,6 +178,7 @@ export const TrainerDashboard: React.FC = () => {
     setNewKg(pr.weightKg);
     setNewRest(pr.restSec);
     setNewTempo(pr.tempo);
+    setNewRpe(pr.targetWeight || pr.rpe || '');
     setNewNotes(pr.notes);
   };
 
@@ -188,6 +205,8 @@ export const TrainerDashboard: React.FC = () => {
                       weightKg: newKg,
                       restSec: newRest,
                       tempo: newTempo,
+                      rpe: newRpe.trim() || undefined,
+                      targetWeight: newRpe.trim() || undefined,
                       notes: newNotes,
                     }
                   : pr,
@@ -202,6 +221,8 @@ export const TrainerDashboard: React.FC = () => {
             weightKg: newKg,
             restSec: newRest,
             tempo: newTempo || '3-0-1-0',
+            rpe: newRpe.trim() || undefined,
+            targetWeight: newRpe.trim() || undefined,
             notes: newNotes,
             order: d.prescriptions.length + 1,
           };
@@ -223,6 +244,67 @@ export const TrainerDashboard: React.FC = () => {
     resetPrescriptionForm();
   };
 
+  const handleAddFromPicker = async (exercise: Exercise) => {
+    if (!activeProgram || !activeDay) return;
+    const nextItem: Prescription = {
+      id: `pr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      exerciseId: exercise.id,
+      sets: 4,
+      reps: '8-10',
+      weightKg: 0,
+      restSec: 90,
+      tempo: '2-0-1-0',
+      notes: '',
+      order: activeDay.prescriptions.length + 1,
+    };
+    const updatedWeeks = activeProgram.weeks.map((w, idx) =>
+      idx !== safeWeekIdx
+        ? w
+        : {
+            ...w,
+            days: w.days.map((d) =>
+              d.dayOfWeek !== selectedDayNum
+                ? d
+                : { ...d, prescriptions: [...d.prescriptions, nextItem] },
+            ),
+          },
+    );
+    const res = await apiFetch<{ program: Program }>(`/api/programs/${activeProgram.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...activeProgram, weeks: updatedWeeks }),
+    });
+    setPrograms((prev) => prev.map((p) => (p.id === res.program.id ? res.program : p)));
+    setNewExId(exercise.id);
+    setNotice(`"${exercise.name}" agregado al Día ${selectedDayNum}.`);
+  };
+
+  const handleMovePrescription = async (index: number, direction: -1 | 1) => {
+    if (!activeProgram || !activeDay) return;
+    const target = index + direction;
+    if (target < 0 || target >= activeDay.prescriptions.length) return;
+    const updatedWeeks = activeProgram.weeks.map((w, idx) => {
+      if (idx !== safeWeekIdx) return w;
+      return {
+        ...w,
+        days: w.days.map((d) => {
+          if (d.dayOfWeek !== selectedDayNum) return d;
+          const copy = [...d.prescriptions];
+          const [moved] = copy.splice(index, 1);
+          copy.splice(target, 0, moved);
+          return {
+            ...d,
+            prescriptions: copy.map((item, i) => ({ ...item, order: i + 1 })),
+          };
+        }),
+      };
+    });
+    const res = await apiFetch<{ program: Program }>(`/api/programs/${activeProgram.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...activeProgram, weeks: updatedWeeks }),
+    });
+    setPrograms((prev) => prev.map((p) => (p.id === res.program.id ? res.program : p)));
+  };
+
   const handleRemovePrescription = async (prescriptionId: string) => {
     if (!activeProgram || !activeDay) return;
     const updatedProgram: Program = {
@@ -235,7 +317,12 @@ export const TrainerDashboard: React.FC = () => {
               days: w.days.map((d) =>
                 d.dayOfWeek !== selectedDayNum
                   ? d
-                  : { ...d, prescriptions: d.prescriptions.filter((pr) => pr.id !== prescriptionId) },
+                  : {
+                      ...d,
+                      prescriptions: d.prescriptions
+                        .filter((pr) => pr.id !== prescriptionId)
+                        .map((pr, idxOrder) => ({ ...pr, order: idxOrder + 1 })),
+                    },
               ),
             },
       ),
@@ -502,6 +589,7 @@ export const TrainerDashboard: React.FC = () => {
         {tab === 'programs' && (
           <ProgramMaintenancePanel
             programs={programs}
+            exercises={exercises}
             athletes={athletes}
             onProgramsChange={setPrograms}
             onOpenSchedule={(progId) => {
@@ -548,6 +636,15 @@ export const TrainerDashboard: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBuilderOpen(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-xs font-semibold text-zinc-950"
+                    style={{ backgroundColor: 'var(--titan-primary)' }}
+                  >
+                    <Layers className="w-4 h-4" />
+                    <span>Abrir Builder completo</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setTab('programs')}
@@ -647,23 +744,59 @@ export const TrainerDashboard: React.FC = () => {
                     <p className="text-sm text-zinc-500 py-4">Sin ejercicios prescritos en este día.</p>
                   ) : (
                     <div className="divide-y divide-white/10">
-                      {activeDay?.prescriptions.map((pr) => {
-                        const ex = exercises.find((e) => e.id === pr.exerciseId);
+                      {activeDay?.prescriptions.map((pr, idx) => {
+                        const ex = exercises.find((e) => e.id === pr.exerciseId) || pr.exercise;
                         return (
                           <div key={pr.id} className="py-3 flex items-center justify-between gap-3">
-                            <div>
-                              <p className="text-sm font-semibold text-white">{ex?.name || pr.exerciseId}</p>
-                              <p className="font-mono-tabular text-xs text-zinc-400">
-                                {pr.sets} × {pr.reps} · {pr.weightKg} kg · Descanso {pr.restSec}s · Tempo {pr.tempo}
-                              </p>
-                              {pr.notes && <p className="text-xs text-zinc-500 mt-0.5">{pr.notes}</p>}
+                            <div className="flex items-center gap-3 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setTechniquePreview({ exercise: ex, prescription: pr })}
+                                aria-label={`Ver GIF de ${ex?.name || pr.exerciseId}`}
+                                className="shrink-0 rounded-xl overflow-hidden hover:opacity-90 transition-opacity"
+                              >
+                                <ExerciseMediaPreview
+                                  exercise={ex}
+                                  compact
+                                  className="w-12 h-12 rounded-xl"
+                                />
+                              </button>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-white truncate">
+                                  {ex?.name || pr.exerciseId}
+                                </p>
+                                <p className="font-mono-tabular text-xs text-zinc-400">
+                                  {pr.sets} × {pr.reps} ·{' '}
+                                  {pr.targetWeight || pr.rpe || (pr.weightKg > 0 ? `${pr.weightKg} kg` : 'Corporal')} ·{' '}
+                                  Descanso {pr.restSec}s · Tempo {pr.tempo}
+                                </p>
+                                {pr.notes && <p className="text-xs text-zinc-500 mt-0.5 truncate">{pr.notes}</p>}
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => void handleMovePrescription(idx, -1)}
+                                aria-label="Subir ejercicio"
+                                className="min-h-[34px] min-w-[34px] rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 flex items-center justify-center disabled:opacity-30"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === (activeDay?.prescriptions.length || 0) - 1}
+                                onClick={() => void handleMovePrescription(idx, 1)}
+                                aria-label="Bajar ejercicio"
+                                className="min-h-[34px] min-w-[34px] rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 flex items-center justify-center disabled:opacity-30"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => startEditPrescription(pr)}
                                 aria-label="Editar ejercicio prescrito"
-                                className="min-h-[36px] min-w-[36px] rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 flex items-center justify-center"
+                                className="min-h-[34px] min-w-[34px] rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 flex items-center justify-center"
                               >
                                 <Pencil className="w-4 h-4" />
                               </button>
@@ -671,7 +804,7 @@ export const TrainerDashboard: React.FC = () => {
                                 type="button"
                                 onClick={() => void handleRemovePrescription(pr.id)}
                                 aria-label="Eliminar ejercicio"
-                                className="min-h-[36px] min-w-[36px] rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/5 flex items-center justify-center"
+                                className="min-h-[34px] min-w-[34px] rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-white/5 flex items-center justify-center"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -688,7 +821,7 @@ export const TrainerDashboard: React.FC = () => {
                   className="lg:col-span-5 rounded-2xl border border-white/10 p-5 space-y-4 h-fit"
                   style={{ backgroundColor: 'var(--titan-surface)' }}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-white">
                       {editingPrescriptionId
                         ? `Editar ejercicio (Día ${selectedDayNum})`
@@ -706,15 +839,30 @@ export const TrainerDashboard: React.FC = () => {
                     )}
                   </div>
 
-                  <select
-                    value={newExId}
-                    onChange={(e) => setNewExId(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
-                  >
-                    {exercises.map((e) => (
-                      <option key={e.id} value={e.id}>{e.name}</option>
-                    ))}
-                  </select>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-zinc-400">Ejercicio de la biblioteca</label>
+                      <button
+                        type="button"
+                        onClick={() => setPickerOpen(true)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline"
+                        style={{ color: 'var(--titan-primary)' }}
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        <span>Explorar con GIFs</span>
+                      </button>
+                    </div>
+                    <select
+                      value={newExId}
+                      onChange={(e) => setNewExId(e.target.value)}
+                      className="w-full min-h-[44px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    >
+                      {exercises.map((e) => (
+                        <option key={e.id} value={e.id}>{e.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-zinc-400 mb-1">Series</label>
@@ -735,13 +883,17 @@ export const TrainerDashboard: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
+                      <label className="block text-xs text-zinc-400 mb-1">RPE / Carga ref.</label>
+                      <input type="text" placeholder="RPE 8 / 75%" value={newRpe} onChange={(e) => setNewRpe(e.target.value)} className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white" />
+                    </div>
+                    <div>
                       <label className="block text-xs text-zinc-400 mb-1">Tempo</label>
                       <input type="text" value={newTempo} onChange={(e) => setNewTempo(e.target.value)} className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-xs text-white" />
                     </div>
-                    <div>
-                      <label className="block text-xs text-zinc-400 mb-1">Notas</label>
-                      <input type="text" placeholder="RPE objetivo..." value={newNotes} onChange={(e) => setNewNotes(e.target.value)} className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white" />
-                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Notas del coach</label>
+                    <input type="text" placeholder="Controlar excéntrica..." value={newNotes} onChange={(e) => setNewNotes(e.target.value)} className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white" />
                   </div>
                   <button
                     type="submit"
@@ -753,6 +905,45 @@ export const TrainerDashboard: React.FC = () => {
                   </button>
                 </form>
               </div>
+
+              {pickerOpen && (
+                <ExercisePickerModal
+                  open={pickerOpen}
+                  dayLabel={`Día ${selectedDayNum}`}
+                  exercises={exercises}
+                  alreadyAddedIds={activeDay?.prescriptions.map((p) => p.exerciseId) || []}
+                  onClose={() => setPickerOpen(false)}
+                  onSelectExercise={(ex) => {
+                    void handleAddFromPicker(ex);
+                    setPickerOpen(false);
+                  }}
+                />
+              )}
+
+              {builderOpen && (
+                <ProgramBuilderModal
+                  key={activeProgram.id}
+                  open={builderOpen}
+                  program={activeProgram}
+                  exercises={exercises}
+                  athletes={athletes}
+                  onClose={() => setBuilderOpen(false)}
+                  onSaved={(saved) => {
+                    setPrograms((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+                    setBuilderOpen(false);
+                    setNotice(`Programa "${saved.name}" actualizado.`);
+                  }}
+                />
+              )}
+
+              {techniquePreview && (
+                <ExerciseTechniqueModal
+                  open={Boolean(techniquePreview)}
+                  exercise={techniquePreview.exercise}
+                  prescription={techniquePreview.prescription}
+                  onClose={() => setTechniquePreview(null)}
+                />
+              )}
             </div>
           ) : (
             <div className="rounded-2xl border border-white/10 bg-[#12141A] p-8 text-center space-y-3">

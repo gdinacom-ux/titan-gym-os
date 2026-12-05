@@ -14,6 +14,7 @@ import type { Prisma } from '@prisma/client';
 import {
   appendAuditLog,
   ensureDatabaseConnection,
+  hydrateProgramWithExercises,
   mapPrismaAuditLog,
   mapPrismaConversation,
   mapPrismaExercise,
@@ -515,7 +516,7 @@ async function startServer() {
       const schema = z.object({
         email: z.string().email(),
         password: z.string().min(1),
-        tenantSlug: z.string().optional(),
+        tenantSlug: z.string().nullish(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) {
@@ -534,8 +535,13 @@ async function startServer() {
         );
       }
 
-      const dbUser = await prisma.user.findUnique({
-        where: { email },
+      const dbUser = await prisma.user.findFirst({
+        where: {
+          email: {
+            equals: email,
+            mode: 'insensitive',
+          },
+        },
         include: { tenant: true },
       });
 
@@ -570,18 +576,24 @@ async function startServer() {
         return sendError(res, 403, 'Tu usuario está desactivado. Contacta al administrador del gym.');
       }
 
-      if (parsed.data.tenantSlug && dbUser.role !== 'super_admin') {
-        const requestedTenant = await prisma.tenant.findUnique({
-          where: { slug: parsed.data.tenantSlug.toLowerCase() },
-        });
-        if (requestedTenant && requestedTenant.id !== dbUser.tenantId) {
-          return sendError(res, 403, 'Esta cuenta no pertenece al gimnasio seleccionado.');
-        }
-      }
+      const isSuperAdmin = dbUser.role === 'super_admin';
+      const normalizedTenantSlug = parsed.data.tenantSlug?.trim().toLowerCase() || '';
 
-      const tenant = dbUser.tenant ? mapPrismaTenant(dbUser.tenant) : null;
-      if (dbUser.role !== 'super_admin' && (!tenant || tenant.status === 'suspended')) {
-        return sendError(res, 403, 'El gimnasio está suspendido actualmente.');
+      let tenant: Tenant | null = null;
+      if (!isSuperAdmin) {
+        if (normalizedTenantSlug) {
+          const requestedTenant = await prisma.tenant.findUnique({
+            where: { slug: normalizedTenantSlug },
+          });
+          if (requestedTenant && requestedTenant.id !== dbUser.tenantId) {
+            return sendError(res, 403, 'Esta cuenta no pertenece al gimnasio seleccionado.');
+          }
+        }
+
+        tenant = dbUser.tenant ? mapPrismaTenant(dbUser.tenant) : null;
+        if (!tenant || tenant.status === 'suspended') {
+          return sendError(res, 403, 'El gimnasio está suspendido actualmente.');
+        }
       }
 
       const user = mapPrismaUser(dbUser);
@@ -598,7 +610,7 @@ async function startServer() {
       });
 
       await appendAuditLog({
-        tenantId: user.tenantId,
+        tenantId: isSuperAdmin ? 'platform' : user.tenantId,
         userId: user.id,
         userEmail: user.email,
         action: 'LOGIN_SUCCESS',
@@ -608,14 +620,24 @@ async function startServer() {
       });
 
       const safeUser = sanitizeUser(user);
-      const resolvedTenant = user.role === 'super_admin' ? null : tenant;
+      const resolvedTenant = isSuperAdmin ? null : tenant;
+      const redirectTo =
+        user.role === 'super_admin'
+          ? '/super-admin'
+          : user.role === 'gym_admin' || user.role === 'staff'
+            ? '/admin'
+            : user.role === 'trainer'
+              ? '/trainer'
+              : '/athlete';
+
       return res.json({
         success: true,
         message: 'Inicio de sesión exitoso.',
         accessToken,
         user: safeUser,
         tenant: resolvedTenant,
-        data: { accessToken, user: safeUser, tenant: resolvedTenant },
+        redirectTo,
+        data: { accessToken, user: safeUser, tenant: resolvedTenant, redirectTo },
       });
     }),
   );
@@ -2597,7 +2619,132 @@ async function startServer() {
     }),
   );
 
-  // --- Programs & Smart Week Cloning ---
+  // --- Programs & Smart Week/Program Cloning ---
+  const programPrescriptionSchema = z.object({
+    id: z.string().min(1).max(120).optional(),
+    exerciseId: z.string().min(1, 'Debes seleccionar un ejercicio válido.').max(120),
+    sets: z.coerce.number().int().min(1).max(30).default(3),
+    reps: z.string().trim().min(1).max(40).default('10'),
+    weightKg: z.coerce.number().min(0).max(1000).default(0),
+    restSec: z.coerce.number().int().min(0).max(900).default(90),
+    restSeconds: z.coerce.number().int().min(0).max(900).optional(),
+    tempo: z.string().trim().max(32).default('2-0-1-0'),
+    rpe: z.string().trim().max(40).optional(),
+    targetWeight: z.string().trim().max(60).optional(),
+    notes: z.string().max(600).default(''),
+    order: z.coerce.number().int().min(0).max(200).optional(),
+  });
+
+  const programDaySchema = z.object({
+    id: z.string().min(1).max(120).optional(),
+    dayOfWeek: z.coerce.number().int().min(1).max(7),
+    sessionName: z.string().trim().min(1).max(120),
+    description: z.string().max(400).optional().default(''),
+    type: z.enum(['fuerza', 'wod', 'descanso', 'hipertrofia']).default('fuerza'),
+    prescriptions: z.array(programPrescriptionSchema).max(40).default([]),
+  });
+
+  const programWeekSchema = z.object({
+    id: z.string().min(1).max(120).optional(),
+    weekNumber: z.coerce.number().int().min(1).max(52),
+    days: z.array(programDaySchema).min(1).max(7),
+  });
+
+  const createProgramSchema = z.object({
+    name: z.string().trim().min(2, 'Nombre del programa requerido.').max(120),
+    description: z.string().max(500).default(''),
+    category: z.string().trim().min(2).max(80).default('Fuerza & Hipertrofia'),
+    level: z.enum(['beginner', 'intermediate', 'elite']).default('intermediate'),
+    goal: z.string().trim().min(2, 'Objetivo requerido.').max(120),
+    durationWeeks: z.coerce.number().int().min(1).max(24).default(4),
+    active: z.boolean().default(true),
+    assignedAthleteIds: z.array(z.string()).default([]),
+    weeks: z.array(programWeekSchema).min(1).max(24).optional(),
+  });
+
+  const updateProgramSchema = z.object({
+    name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres.').max(120).optional(),
+    description: z.string().max(500).optional(),
+    category: z.string().trim().min(2).max(80).optional(),
+    level: z.enum(['beginner', 'intermediate', 'elite']).optional(),
+    goal: z.string().trim().min(2, 'El objetivo debe tener al menos 2 caracteres.').max(120).optional(),
+    durationWeeks: z.coerce.number().int().min(1).max(24).optional(),
+    active: z.boolean().optional(),
+    assignedAthleteIds: z.array(z.string()).optional(),
+    weeks: z.array(programWeekSchema).min(1).max(24).optional(),
+  });
+
+  function sanitizeProgramWeeksForStorage(
+    rawWeeks: z.infer<typeof programWeekSchema>[],
+    seedPrefix: string,
+  ): ProgramWeek[] {
+    return rawWeeks.map((wk, wIdx) => ({
+      id: wk.id || `wk-${seedPrefix}-${wIdx + 1}`,
+      weekNumber: wk.weekNumber || wIdx + 1,
+      days: [...wk.days]
+        .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
+        .map((d, dIdx) => ({
+          id: d.id || `day-${seedPrefix}-${wIdx + 1}-${d.dayOfWeek || dIdx + 1}`,
+          dayOfWeek: d.dayOfWeek,
+          sessionName: d.sessionName.trim(),
+          description: (d.description || '').trim(),
+          type: d.type,
+          prescriptions: d.prescriptions.map((pr, pIdx) => ({
+            id: pr.id || `pr-${seedPrefix}-${wIdx + 1}-${d.dayOfWeek}-${pIdx + 1}-${crypto.randomBytes(2).toString('hex')}`,
+            exerciseId: pr.exerciseId,
+            sets: pr.sets,
+            reps: pr.reps.trim(),
+            weightKg: pr.weightKg,
+            restSec: pr.restSeconds ?? pr.restSec,
+            tempo: pr.tempo.trim() || '2-0-1-0',
+            ...(pr.rpe ? { rpe: pr.rpe.trim() } : {}),
+            ...(pr.targetWeight ? { targetWeight: pr.targetWeight.trim() } : {}),
+            notes: (pr.notes || '').trim(),
+            order: pIdx + 1,
+          })),
+        })),
+    }));
+  }
+
+  async function validateProgramReferences(
+    tenantId: string,
+    weeks: ProgramWeek[] | undefined,
+    assignedAthleteIds: string[] | undefined,
+  ): Promise<{ ok: true; exercises: Exercise[] } | { ok: false; message: string }> {
+    const tenantExercises = await resolveExercisesForTenant(tenantId);
+    const validExerciseIds = new Set(tenantExercises.map((e) => e.id));
+
+    if (weeks) {
+      for (const wk of weeks) {
+        for (const day of wk.days) {
+          for (const pr of day.prescriptions) {
+            if (!validExerciseIds.has(pr.exerciseId)) {
+              return {
+                ok: false,
+                message: `El ejercicio "${pr.exerciseId}" no existe en tu biblioteca ni en el catálogo global.`,
+              };
+            }
+          }
+        }
+      }
+    }
+
+    if (assignedAthleteIds && assignedAthleteIds.length > 0) {
+      const validAthletes = await prisma.user.findMany({
+        where: { tenantId, id: { in: assignedAthleteIds } },
+        select: { id: true },
+      });
+      if (validAthletes.length !== new Set(assignedAthleteIds).size) {
+        return {
+          ok: false,
+          message: 'Uno o más atletas seleccionados no pertenecen a este gimnasio.',
+        };
+      }
+    }
+
+    return { ok: true, exercises: tenantExercises };
+  }
+
   app.get(
     '/api/programs',
     requireAuth,
@@ -2607,12 +2754,19 @@ async function startServer() {
         return sendError(res, 403, 'Tu rol no tiene acceso a la programación deportiva.');
       }
 
+      const includeInactive = req.query.includeInactive === 'true' && me.role !== 'athlete';
       const where: Prisma.ProgramWhereInput = {
         tenantId: me.tenantId,
+        ...(includeInactive ? {} : { active: true }),
         ...(me.role === 'athlete' ? { assignedAthleteIds: { has: me.id } } : {}),
       };
-      const rows = await prisma.program.findMany({ where, orderBy: { updatedAt: 'desc' } });
-      const programs = rows.map(mapPrismaProgram);
+
+      const [rows, tenantExercises] = await Promise.all([
+        prisma.program.findMany({ where, orderBy: { updatedAt: 'desc' } }),
+        resolveExercisesForTenant(me.tenantId),
+      ]);
+
+      const programs = rows.map((row) => hydrateProgramWithExercises(mapPrismaProgram(row), tenantExercises));
       return res.json({ success: true, message: 'Programas cargados.', programs, data: programs });
     }),
   );
@@ -2622,85 +2776,187 @@ async function startServer() {
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
     asyncHandler(async (req: AuthedRequest, res) => {
-      const schema = z.object({
-        name: z.string().trim().min(2, 'Nombre del programa requerido.').max(120),
-        description: z.string().max(500).default(''),
-        goal: z.string().trim().min(2, 'Objetivo requerido.').max(120),
-        durationWeeks: z.number().int().min(1).max(24).default(4),
-        assignedAthleteIds: z.array(z.string()).default([]),
-      });
-      const parsed = schema.safeParse(req.body);
+      const parsed = createProgramSchema.safeParse(req.body);
       if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos de programa inválidos.');
 
+      const tenantId = req.auth!.tenantId;
       const nowMs = Date.now();
-      const days = [1, 2, 3, 4, 5, 6, 7].map((d) => ({
-        id: `day-${nowMs}-${d}`,
-        dayOfWeek: d,
-        sessionName: d === 4 || d === 7 ? 'Descanso / Movilidad' : `Sesión Día ${d}`,
-        type: (d === 4 || d === 7 ? 'descanso' : 'fuerza') as 'fuerza' | 'descanso',
-        prescriptions: [],
-      }));
+      const normalizedWeeks: ProgramWeek[] = parsed.data.weeks
+        ? sanitizeProgramWeeksForStorage(parsed.data.weeks, String(nowMs))
+        : [
+            {
+              id: `wk-${nowMs}-1`,
+              weekNumber: 1,
+              days: [1, 2, 3, 4, 5, 6, 7].map((d) => ({
+                id: `day-${nowMs}-${d}`,
+                dayOfWeek: d,
+                sessionName: d === 4 || d === 7 ? 'Descanso / Movilidad' : `Sesión Día ${d}`,
+                description: '',
+                type: (d === 4 || d === 7 ? 'descanso' : 'fuerza') as 'fuerza' | 'descanso',
+                prescriptions: [],
+              })),
+            },
+          ];
+
+      const uniqueAthletes = Array.from(new Set(parsed.data.assignedAthleteIds));
+      const refCheck = await validateProgramReferences(tenantId, normalizedWeeks, uniqueAthletes);
+      if (!refCheck.ok) {
+        return sendError(res, 400, refCheck.message);
+      }
 
       const createdRow = await prisma.program.create({
         data: {
           id: `prog-${nowMs}`,
-          tenantId: req.auth!.tenantId,
+          tenantId,
           name: parsed.data.name,
           description: parsed.data.description,
-          durationWeeks: parsed.data.durationWeeks,
+          category: parsed.data.category,
+          level: parsed.data.level,
+          durationWeeks: Math.max(parsed.data.durationWeeks, normalizedWeeks.length),
           goal: parsed.data.goal,
-          assignedAthleteIds: parsed.data.assignedAthleteIds,
+          active: parsed.data.active,
+          assignedAthleteIds: uniqueAthletes,
           createdByTrainerId: req.currentUser!.id,
-          weeks: [{ id: `wk-${nowMs}-1`, weekNumber: 1, days }] as unknown as Prisma.InputJsonValue,
+          weeks: normalizedWeeks as unknown as Prisma.InputJsonValue,
         },
       });
 
-      const program = mapPrismaProgram(createdRow);
+      const program = hydrateProgramWithExercises(mapPrismaProgram(createdRow), refCheck.exercises);
       await appendAuditLog({
-        tenantId: req.auth!.tenantId,
+        tenantId,
         userId: req.currentUser!.id,
         userEmail: req.currentUser!.email,
         action: 'PROGRAM_CREATED',
         entity: 'Program',
         entityId: program.id,
-        metadata: { name: program.name },
+        metadata: { name: program.name, weeksCount: program.weeks.length },
         ip: getClientIp(req),
       });
 
-      io.to(`tenant:${req.auth!.tenantId}`).emit('program:updated', { programId: program.id });
+      io.to(`tenant:${tenantId}`).emit('program:updated', { programId: program.id });
       return res.status(201).json({ success: true, message: 'Programa creado.', program, data: program });
     }),
   );
 
-  app.put(
-    '/api/programs/:id',
+  const handleUpdateProgram = asyncHandler(async (req: AuthedRequest, res) => {
+    const tenantId = req.auth!.tenantId;
+    const existing = await prisma.program.findFirst({
+      where: { id: req.params.id, tenantId },
+    });
+    if (!existing) return sendError(res, 404, 'Programa no encontrado.');
+
+    const parsed = updateProgramSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos de actualización inválidos.');
+    }
+
+    const sanitizedWeeks = parsed.data.weeks
+      ? sanitizeProgramWeeksForStorage(parsed.data.weeks, String(Date.now()))
+      : undefined;
+    const uniqueAthletes = parsed.data.assignedAthleteIds
+      ? Array.from(new Set(parsed.data.assignedAthleteIds))
+      : undefined;
+
+    const refCheck = await validateProgramReferences(tenantId, sanitizedWeeks, uniqueAthletes);
+    if (!refCheck.ok) {
+      return sendError(res, 400, refCheck.message);
+    }
+
+    const updateData: Prisma.ProgramUpdateInput = {};
+    if (parsed.data.name !== undefined) updateData.name = parsed.data.name;
+    if (parsed.data.description !== undefined) updateData.description = parsed.data.description;
+    if (parsed.data.category !== undefined) updateData.category = parsed.data.category;
+    if (parsed.data.level !== undefined) updateData.level = parsed.data.level;
+    if (parsed.data.goal !== undefined) updateData.goal = parsed.data.goal;
+    if (parsed.data.durationWeeks !== undefined) updateData.durationWeeks = parsed.data.durationWeeks;
+    if (parsed.data.active !== undefined) updateData.active = parsed.data.active;
+    if (uniqueAthletes !== undefined) updateData.assignedAthleteIds = uniqueAthletes;
+    if (sanitizedWeeks !== undefined) updateData.weeks = sanitizedWeeks as unknown as Prisma.InputJsonValue;
+
+    const updatedRow = await prisma.program.update({
+      where: { id: existing.id },
+      data: updateData,
+    });
+
+    const program = hydrateProgramWithExercises(mapPrismaProgram(updatedRow), refCheck.exercises);
+    await appendAuditLog({
+      tenantId,
+      userId: req.currentUser!.id,
+      userEmail: req.currentUser!.email,
+      action: 'PROGRAM_UPDATED',
+      entity: 'Program',
+      entityId: program.id,
+      metadata: { name: program.name },
+      ip: getClientIp(req),
+    });
+
+    io.to(`tenant:${tenantId}`).emit('program:updated', { programId: program.id });
+    return res.json({ success: true, message: 'Programa actualizado.', program, data: program });
+  });
+
+  app.put('/api/programs/:id', requireAuth, requireRoles('gym_admin', 'trainer'), handleUpdateProgram);
+  app.patch('/api/programs/:id', requireAuth, requireRoles('gym_admin', 'trainer'), handleUpdateProgram);
+
+  app.post(
+    '/api/programs/:id/clone',
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
     asyncHandler(async (req: AuthedRequest, res) => {
+      const tenantId = req.auth!.tenantId;
       const existing = await prisma.program.findFirst({
-        where: { id: req.params.id, tenantId: req.auth!.tenantId },
+        where: { id: req.params.id, tenantId },
       });
       if (!existing) return sendError(res, 404, 'Programa no encontrado.');
 
-      const body = req.body as Partial<Program>;
-      const updateData: Prisma.ProgramUpdateInput = {};
-      if (typeof body.name === 'string' && body.name.trim().length >= 2) updateData.name = body.name.trim();
-      if (body.description !== undefined) updateData.description = body.description;
-      if (typeof body.goal === 'string' && body.goal.trim().length >= 2) updateData.goal = body.goal.trim();
-      if (typeof body.durationWeeks === 'number' && body.durationWeeks >= 1 && body.durationWeeks <= 24) {
-        updateData.durationWeeks = body.durationWeeks;
-      }
-      if (Array.isArray(body.assignedAthleteIds)) updateData.assignedAthleteIds = body.assignedAthleteIds;
-      if (Array.isArray(body.weeks)) updateData.weeks = body.weeks as unknown as Prisma.InputJsonValue;
+      const source = mapPrismaProgram(existing);
+      const nowMs = Date.now();
+      const clonedWeeks: ProgramWeek[] = source.weeks.map((wk, wIdx) => ({
+        id: `wk-${nowMs}-${wIdx + 1}`,
+        weekNumber: wk.weekNumber,
+        days: wk.days.map((d, dIdx) => ({
+          ...d,
+          id: `day-${nowMs}-${wIdx + 1}-${d.dayOfWeek || dIdx + 1}`,
+          prescriptions: d.prescriptions.map((pr, pIdx) => ({
+            ...pr,
+            id: `pr-${nowMs}-${wIdx + 1}-${dIdx + 1}-${pIdx + 1}`,
+          })),
+        })),
+      }));
 
-      const updatedRow = await prisma.program.update({
-        where: { id: existing.id },
-        data: updateData,
+      const [createdRow, tenantExercises] = await Promise.all([
+        prisma.program.create({
+          data: {
+            id: `prog-${nowMs}`,
+            tenantId,
+            name: `${source.name} (Copia)`,
+            description: source.description,
+            category: source.category || 'Fuerza & Hipertrofia',
+            level: source.level || 'intermediate',
+            durationWeeks: source.durationWeeks,
+            goal: source.goal,
+            active: true,
+            assignedAthleteIds: [],
+            createdByTrainerId: req.currentUser!.id,
+            weeks: clonedWeeks as unknown as Prisma.InputJsonValue,
+          },
+        }),
+        resolveExercisesForTenant(tenantId),
+      ]);
+
+      const program = hydrateProgramWithExercises(mapPrismaProgram(createdRow), tenantExercises);
+      await appendAuditLog({
+        tenantId,
+        userId: req.currentUser!.id,
+        userEmail: req.currentUser!.email,
+        action: 'PROGRAM_CLONED',
+        entity: 'Program',
+        entityId: program.id,
+        metadata: { sourceProgramId: existing.id, name: program.name },
+        ip: getClientIp(req),
       });
 
-      const program = mapPrismaProgram(updatedRow);
-      io.to(`tenant:${req.auth!.tenantId}`).emit('program:updated', { programId: program.id });
-      return res.json({ success: true, message: 'Programa actualizado.', program, data: program });
+      io.to(`tenant:${tenantId}`).emit('program:updated', { programId: program.id });
+      return res.status(201).json({ success: true, message: 'Programa clonado correctamente.', program, data: program });
     }),
   );
 
@@ -2714,12 +2970,21 @@ async function startServer() {
       });
       if (!existing) return sendError(res, 404, 'Programa no encontrado.');
 
-      await prisma.program.delete({ where: { id: existing.id } });
+      const isSoft = req.query.soft === 'true';
+      if (isSoft) {
+        await prisma.program.update({
+          where: { id: existing.id },
+          data: { active: false },
+        });
+      } else {
+        await prisma.program.delete({ where: { id: existing.id } });
+      }
+
       await appendAuditLog({
         tenantId: req.auth!.tenantId,
         userId: req.currentUser!.id,
         userEmail: req.currentUser!.email,
-        action: 'PROGRAM_DELETED',
+        action: isSoft ? 'PROGRAM_DEACTIVATED' : 'PROGRAM_DELETED',
         entity: 'Program',
         entityId: existing.id,
         metadata: { name: existing.name },
@@ -2727,7 +2992,11 @@ async function startServer() {
       });
 
       io.to(`tenant:${req.auth!.tenantId}`).emit('program:updated', { programId: existing.id });
-      return res.json({ success: true, ok: true, message: 'Programa eliminado.' });
+      return res.json({
+        success: true,
+        ok: true,
+        message: isSoft ? 'Programa desactivado.' : 'Programa eliminado.',
+      });
     }),
   );
 
@@ -2736,10 +3005,11 @@ async function startServer() {
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
     asyncHandler(async (req: AuthedRequest, res) => {
+      const tenantId = req.auth!.tenantId;
       const existing = await prisma.program.findFirst({
-        where: { id: req.params.id, tenantId: req.auth!.tenantId },
+        where: { id: req.params.id, tenantId },
       });
-      if (!existing) return sendError(res, 404, 'Programa no encontrada.');
+      if (!existing) return sendError(res, 404, 'Programa no encontrado.');
 
       const program = mapPrismaProgram(existing);
       if (program.weeks.length === 0) return sendError(res, 404, 'Semana no encontrada.');
@@ -2761,16 +3031,19 @@ async function startServer() {
       };
 
       const nextWeeks = [...program.weeks, clonedWeek];
-      const updatedRow = await prisma.program.update({
-        where: { id: existing.id },
-        data: {
-          weeks: nextWeeks as unknown as Prisma.InputJsonValue,
-          durationWeeks: Math.max(program.durationWeeks, nextWeeks.length),
-        },
-      });
+      const [updatedRow, tenantExercises] = await Promise.all([
+        prisma.program.update({
+          where: { id: existing.id },
+          data: {
+            weeks: nextWeeks as unknown as Prisma.InputJsonValue,
+            durationWeeks: Math.max(program.durationWeeks, nextWeeks.length),
+          },
+        }),
+        resolveExercisesForTenant(tenantId),
+      ]);
 
-      const updated = mapPrismaProgram(updatedRow);
-      io.to(`tenant:${req.auth!.tenantId}`).emit('program:updated', { programId: updated.id });
+      const updated = hydrateProgramWithExercises(mapPrismaProgram(updatedRow), tenantExercises);
+      io.to(`tenant:${tenantId}`).emit('program:updated', { programId: updated.id });
       return res.json({ success: true, message: 'Semana clonada.', program: updated, data: updated });
     }),
   );
@@ -2870,15 +3143,18 @@ async function startServer() {
       const todayIso = new Date().toISOString().slice(0, 10);
       const dayOfWeek = getIsoDayOfWeek();
 
-      const [tenantRow, assignedProg, fallbackProg, athleteLogRows] = await Promise.all([
+      const [tenantRow, assignedProg, fallbackProg, athleteLogRows, tenantExercises] = await Promise.all([
         prisma.tenant.findUnique({ where: { id: me.tenantId } }),
-        prisma.program.findFirst({ where: { tenantId: me.tenantId, assignedAthleteIds: { has: targetAthleteId } } }),
-        prisma.program.findFirst({ where: { tenantId: me.tenantId } }),
+        prisma.program.findFirst({
+          where: { tenantId: me.tenantId, active: true, assignedAthleteIds: { has: targetAthleteId } },
+        }),
+        prisma.program.findFirst({ where: { tenantId: me.tenantId, active: true } }),
         prisma.workoutLog.findMany({ where: { tenantId: me.tenantId, athleteId: targetAthleteId } }),
+        resolveExercisesForTenant(me.tenantId),
       ]);
 
       const programRow = assignedProg || fallbackProg;
-      const program = programRow ? mapPrismaProgram(programRow) : null;
+      const program = programRow ? hydrateProgramWithExercises(mapPrismaProgram(programRow), tenantExercises) : null;
       const activeWeek = program?.weeks[0];
       const todaySession = activeWeek?.days.find((d) => d.dayOfWeek === dayOfWeek) || activeWeek?.days[0] || null;
       const myLogs = athleteLogRows.map(mapPrismaWorkoutLog);

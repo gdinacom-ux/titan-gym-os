@@ -158,6 +158,7 @@ export interface Exercise {
   muscleGroupCode?: GrupoMuscular;
   equipment: string;
   mediaUrl: string;
+  gifUrl?: string;
   mediaType: 'image' | 'gif' | 'video';
   instructions: string;
   isGlobal: boolean;
@@ -173,15 +174,20 @@ export interface Prescription {
   reps: string;
   weightKg: number;
   restSec: number;
+  restSeconds?: number;
   tempo: string;
+  rpe?: string;
+  targetWeight?: string;
   notes: string;
   order: number;
+  exercise?: Exercise;
 }
 
 export interface ProgramDay {
   id: string;
   dayOfWeek: number; // 1 = Mon .. 7 = Sun
   sessionName: string;
+  description?: string;
   type: 'fuerza' | 'wod' | 'descanso' | 'hipertrofia';
   prescriptions: Prescription[];
 }
@@ -197,11 +203,15 @@ export interface Program {
   tenantId: string;
   name: string;
   description: string;
+  category?: string;
+  level?: 'beginner' | 'intermediate' | 'elite';
   durationWeeks: number;
   goal: string;
+  active?: boolean;
   assignedAthleteIds: string[];
   createdByTrainerId: string;
   weeks: ProgramWeek[];
+  createdAt?: string;
   updatedAt: string;
 }
 

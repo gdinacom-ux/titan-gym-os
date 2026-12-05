@@ -190,6 +190,11 @@ async function ensureSchemaReady(pool: Pool): Promise<void> {
       );
       CREATE INDEX IF NOT EXISTS "CheckIn_tenantId_checkedInAt_idx" ON "CheckIn"("tenantId", "checkedInAt");
       CREATE INDEX IF NOT EXISTS "CheckIn_tenantId_userId_idx" ON "CheckIn"("tenantId", "userId");
+
+      ALTER TABLE "Program" ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT 'Fuerza & Hipertrofia';
+      ALTER TABLE "Program" ADD COLUMN IF NOT EXISTS "level" TEXT NOT NULL DEFAULT 'intermediate';
+      ALTER TABLE "Program" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true;
+      ALTER TABLE "Program" ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
     `);
   } catch (err) {
     console.warn(
@@ -439,6 +444,7 @@ export function mapPrismaExercise(row: {
     muscleGroupCode: row.muscleGroupCode as GrupoMuscular,
     equipment: row.equipment,
     mediaUrl: row.mediaUrl,
+    gifUrl: row.mediaUrl,
     mediaType: (row.mediaType as Exercise['mediaType']) || 'image',
     instructions: row.instructions,
     isGlobal: row.isGlobal,
@@ -453,24 +459,86 @@ export function mapPrismaProgram(row: {
   tenantId: string;
   name: string;
   description: string | null;
+  category?: string;
+  level?: string;
   durationWeeks: number;
   goal: string;
+  active?: boolean;
   assignedAthleteIds: string[];
   createdByTrainerId: string;
   weeks: Prisma.JsonValue;
+  createdAt?: Date;
   updatedAt: Date;
 }): Program {
+  const rawWeeks = Array.isArray(row.weeks) ? (row.weeks as unknown as ProgramWeek[]) : [];
+  const normalizedWeeks: ProgramWeek[] = rawWeeks.map((wk, wIdx) => ({
+    id: wk.id || `wk-${row.id}-${wIdx + 1}`,
+    weekNumber: typeof wk.weekNumber === 'number' ? wk.weekNumber : wIdx + 1,
+    days: Array.isArray(wk.days)
+      ? wk.days.map((d, dIdx) => ({
+          id: d.id || `day-${row.id}-${wIdx + 1}-${dIdx + 1}`,
+          dayOfWeek: typeof d.dayOfWeek === 'number' ? d.dayOfWeek : dIdx + 1,
+          sessionName: d.sessionName || `Día ${dIdx + 1}`,
+          description: d.description || '',
+          type: d.type || 'fuerza',
+          prescriptions: Array.isArray(d.prescriptions)
+            ? d.prescriptions.map((pr, pIdx) => ({
+                id: pr.id || `pr-${row.id}-${pIdx + 1}`,
+                exerciseId: pr.exerciseId,
+                sets: Number(pr.sets) || 3,
+                reps: String(pr.reps || '10'),
+                weightKg: Number(pr.weightKg) || 0,
+                restSec: Number(pr.restSec) || 60,
+                tempo: pr.tempo || '2-0-1-0',
+                rpe: pr.rpe || undefined,
+                targetWeight: pr.targetWeight || undefined,
+                notes: pr.notes || '',
+                order: typeof pr.order === 'number' ? pr.order : pIdx + 1,
+              }))
+            : [],
+        }))
+      : [],
+  }));
+
   return {
     id: row.id,
     tenantId: row.tenantId,
     name: row.name,
     description: row.description || '',
+    category: row.category || 'Fuerza & Hipertrofia',
+    level: (row.level as Program['level']) || 'intermediate',
     durationWeeks: row.durationWeeks,
     goal: row.goal,
+    active: row.active ?? true,
     assignedAthleteIds: Array.isArray(row.assignedAthleteIds) ? row.assignedAthleteIds : [],
     createdByTrainerId: row.createdByTrainerId,
-    weeks: Array.isArray(row.weeks) ? (row.weeks as unknown as ProgramWeek[]) : [],
+    weeks: normalizedWeeks,
+    createdAt: row.createdAt ? row.createdAt.toISOString() : row.updatedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function hydrateProgramWithExercises(program: Program, exercises: Exercise[]): Program {
+  const exMap = new Map<string, Exercise>();
+  for (const ex of exercises) {
+    exMap.set(ex.id, ex);
+  }
+  return {
+    ...program,
+    weeks: program.weeks.map((wk) => ({
+      ...wk,
+      days: wk.days.map((day) => ({
+        ...day,
+        prescriptions: [...day.prescriptions]
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          .map((pr, idx) => ({
+            ...pr,
+            restSeconds: pr.restSec,
+            order: idx + 1,
+            exercise: exMap.get(pr.exerciseId),
+          })),
+      })),
+    })),
   };
 }
 
