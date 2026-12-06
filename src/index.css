@@ -1,24 +1,26 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @layer base {
   :root {
-    --titan-primary: #F59E0B;
-    --titan-accent: #FDE047;
-    --titan-bg: #0A0B0E;
-    --titan-surface: #12141A;
-    --titan-text: #F4F4F5;
-    --font-display: 'Barlow Condensed', 'Oswald', sans-serif;
-    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --primary-color: #0f172a;
+    --secondary-color: #2563eb;
+    --primary-foreground: #ffffff;
+    --secondary-foreground: #ffffff;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: var(--titan-bg);
-    color: var(--titan-text);
+    background-color: #f8fafc;
+    color: #0f172a;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
   }
 }
 
@@ -39,20 +41,37 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.btn-tenant-primary {
+  background-color: var(--primary-color);
+  color: var(--primary-foreground);
+  transition: filter 150ms ease, opacity 150ms ease;
 }
 
-::-webkit-scrollbar-track {
-  background: #0A0B0E;
+.btn-tenant-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
-::-webkit-scrollbar-thumb {
-  background: #272B36;
-  border-radius: 4px;
+.btn-tenant-secondary {
+  background-color: var(--secondary-color);
+  color: var(--secondary-foreground);
+  transition: filter 150ms ease, opacity 150ms ease;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #3B4252;
+.btn-tenant-secondary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.input-tenant-focus:focus {
+  outline: none;
+  border-color: var(--secondary-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--secondary-color) 28%, transparent);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
 }
