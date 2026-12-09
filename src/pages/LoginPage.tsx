@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Lock, Mail } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
@@ -70,12 +70,12 @@ export const LoginPage: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'No se pudo iniciar sesión.');
+        throw new Error(data.message || data.error || 'No se pudo iniciar sesiÃ³n.');
       }
       setSession(data);
       navigate(data.redirectTo || homeRouteForRole(data.user.role));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error de autenticación');
+      setError(err instanceof Error ? err.message : 'Error de autenticaciÃ³n');
     } finally {
       setSubmitting(false);
     }
@@ -113,7 +113,7 @@ export const LoginPage: React.FC = () => {
         >
           <div className="flex items-center gap-4">
             <img
-              src={activeBrand?.logoUrl || '/icon.svg'}
+              src={activeBrand?.logoUrl || '/icons/icon-192x192.png'}
               alt={activeBrand?.brandName || 'TITAN GYM OS'}
               referrerPolicy="no-referrer"
               className="w-12 h-12 rounded-xl object-cover border border-white/10 bg-black/40"
@@ -123,7 +123,7 @@ export const LoginPage: React.FC = () => {
                 {activeBrand?.brandName || 'TITAN GYM OS'}
               </h1>
               <p className="text-xs text-zinc-400">
-                Acceso multi-marca · Aislamiento estricto por gimnasio
+                Acceso multi-marca Â· Aislamiento estricto por gimnasio
               </p>
             </div>
           </div>
@@ -152,7 +152,7 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleFormSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="login-email" className="block text-xs font-medium text-zinc-300">
-                Correo electrónico
+                Correo electrÃ³nico
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -171,7 +171,7 @@ export const LoginPage: React.FC = () => {
 
             <div className="space-y-1.5">
               <label htmlFor="login-pass" className="block text-xs font-medium text-zinc-300">
-                Contraseña
+                ContraseÃ±a
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -182,12 +182,12 @@ export const LoginPage: React.FC = () => {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   className="w-full min-h-[48px] rounded-xl border border-white/10 bg-black/40 pl-10 pr-3.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/30"
                 />
               </div>
               <p className="text-[11px] text-zinc-500">
-                ¿Problemas para ingresar? Solicita un restablecimiento de contraseña al administrador de tu gimnasio.
+                Â¿Problemas para ingresar? Solicita un restablecimiento de contraseÃ±a al administrador de tu gimnasio.
               </p>
             </div>
 
@@ -211,8 +211,9 @@ export const LoginPage: React.FC = () => {
       </div>
 
       <div className="text-center text-xs text-zinc-600">
-        Protección contra fuerza bruta activa · Bloqueo tras 5 intentos fallidos
+        ProtecciÃ³n contra fuerza bruta activa Â· Bloqueo tras 5 intentos fallidos
       </div>
     </div>
   );
 };
+

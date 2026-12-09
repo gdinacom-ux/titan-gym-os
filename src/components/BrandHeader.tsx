@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { LogOut, ShieldAlert } from 'lucide-react';
 import { useTitanStore } from '../store/useTitanStore';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -16,7 +16,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({ subtitle, rightSlot })
   const logout = useTitanStore((s) => s.logout);
 
   const brandName = tenant?.brandName || 'TITAN GYM OS';
-  const logoUrl = tenant?.logoUrl || '/icon.svg';
+  const logoUrl = tenant?.logoUrl || '/icons/icon-192x192.png';
 
   return (
     <header
@@ -28,7 +28,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({ subtitle, rightSlot })
           <div className="flex items-center gap-2 truncate">
             <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
             <span className="truncate">
-              Vista auditada como atleta ({user?.name}) · Iniciado por {impersonatedBy}
+              Vista auditada como atleta ({user?.name}) Â· Iniciado por {impersonatedBy}
             </span>
           </div>
           <button
@@ -65,7 +65,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({ subtitle, rightSlot })
           <button
             type="button"
             onClick={() => void logout()}
-            aria-label="Cerrar sesión"
+            aria-label="Cerrar sesiÃ³n"
             className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 min-h-[40px] text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -76,3 +76,4 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({ subtitle, rightSlot })
     </header>
   );
 };
+
