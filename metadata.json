@@ -1,6 +1,6 @@
 {
-  "name": "FleetCore OS",
-  "description": "Plataforma SaaS multi-tenant para registro y control de mantenimientos vehiculares: gestión de flotas, alertas preventivas tipo semáforo, órdenes de trabajo, control de combustible con detección de anomalías y dashboard ejecutivo.",
+  "name": "TITAN GYM OS",
+  "description": "Plataforma SaaS multi-tenant white-label y PWA offline-first para gimnasios de alto rendimiento: gestión de atletas, programación de entrenamientos, analítica de progreso y chat en tiempo real.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
