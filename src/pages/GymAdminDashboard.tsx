@@ -106,6 +106,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [mPlanPrice, setMPlanPrice] = useState(99);
   const [mPlanCurrency, setMPlanCurrency] = useState<'USD' | 'EUR' | 'COP' | 'MXN'>(tenant?.currency || 'USD');
   const [mPlanCycle, setMPlanCycle] = useState<'mensual' | 'trimestral' | 'anual' | 'paquete'>('mensual');
+  const [mPlanDurationDays, setMPlanDurationDays] = useState(30);
   const [mPlanSessions, setMPlanSessions] = useState(4);
   const [mPlanDesc, setMPlanDesc] = useState('');
   const [mPlanBenefitsText, setMPlanBenefitsText] = useState('');
@@ -177,21 +178,26 @@ export const GymAdminDashboard: React.FC = () => {
     [programs],
   );
 
-  const computeEndDate30 = (startStr: string, months: number) => {
+  const computeEndDateDays = (startStr: string, days: number) => {
     if (!startStr) return '';
     const base = new Date(`${startStr}T12:00:00`);
     if (Number.isNaN(base.getTime())) return '';
-    const end = new Date(base.getTime() + Math.max(1, months) * 30 * 86400000);
+    const end = new Date(base.getTime() + Math.max(1, days) * 86400000);
     return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+  };
+
+  const getSelectedPlanDays = (planId: string) => {
+    const selected = membershipPlans.find((p) => p.id === planId);
+    if (selected?.durationDays && selected.durationDays > 0) return selected.durationDays;
+    const cycle = (selected?.billingCycle || '').toLowerCase();
+    return cycle.includes('anual') ? 360 : cycle.includes('semestral') ? 180 : cycle.includes('trimestral') ? 90 : 30;
   };
 
   const handlePlanSelection = (planId: string) => {
     setNewPlanId(planId);
-    const selected = membershipPlans.find((p) => p.id === planId);
-    const cycle = (selected?.billingCycle || '').toLowerCase();
-    const months = cycle.includes('anual') ? 12 : cycle.includes('semestral') ? 6 : cycle.includes('trimestral') ? 3 : 1;
-    setNewMonthsPaid(months);
-    setNewEndDate(computeEndDate30(newStartDate, months));
+    const days = getSelectedPlanDays(planId);
+    setNewMonthsPaid(Math.max(1, Math.round(days / 30)));
+    setNewEndDate(computeEndDateDays(newStartDate, days));
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -371,6 +377,7 @@ export const GymAdminDashboard: React.FC = () => {
     setMPlanPrice(99);
     setMPlanCurrency(tenant?.currency || 'USD');
     setMPlanCycle('mensual');
+    setMPlanDurationDays(30);
     setMPlanSessions(4);
     setMPlanDesc('');
     setMPlanBenefitsText('');
@@ -383,6 +390,7 @@ export const GymAdminDashboard: React.FC = () => {
     setMPlanPrice(p.price);
     setMPlanCurrency(p.currency);
     setMPlanCycle(p.billingCycle);
+    setMPlanDurationDays(p.durationDays || 30);
     setMPlanSessions(p.sessionsPerWeek);
     setMPlanDesc(p.description);
     setMPlanBenefitsText(p.benefits.join('\n'));
@@ -407,6 +415,7 @@ export const GymAdminDashboard: React.FC = () => {
             price: Number(mPlanPrice),
             currency: mPlanCurrency,
             billingCycle: mPlanCycle,
+            durationDays: Number(mPlanDurationDays),
             sessionsPerWeek: Number(mPlanSessions),
             benefits,
             active: mPlanActive,
@@ -423,6 +432,7 @@ export const GymAdminDashboard: React.FC = () => {
             price: Number(mPlanPrice),
             currency: mPlanCurrency,
             billingCycle: mPlanCycle,
+            durationDays: Number(mPlanDurationDays),
             sessionsPerWeek: Number(mPlanSessions),
             benefits,
             active: mPlanActive,
@@ -1087,7 +1097,7 @@ export const GymAdminDashboard: React.FC = () => {
                         <option value="">Asignar plan de membresía (opcional)</option>
                         {membershipPlans.filter((p) => p.active).map((mp) => (
                           <option key={mp.id} value={mp.id}>
-                            {mp.name} ({mp.currency} {mp.price}/{mp.billingCycle})
+                            {mp.name} ({mp.currency} {mp.price} · {mp.durationDays || 30} días)
                           </option>
                         ))}
                       </select>
@@ -1133,7 +1143,7 @@ export const GymAdminDashboard: React.FC = () => {
                           const val = e.target.value;
                           setNewStartDate(val);
                           if (isStaff || newRole === 'athlete') {
-                            setNewEndDate(computeEndDate30(val, newMonthsPaid));
+                            setNewEndDate(computeEndDateDays(val, getSelectedPlanDays(newPlanId)));
                           }
                         }}
                         className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
@@ -1209,7 +1219,7 @@ export const GymAdminDashboard: React.FC = () => {
                               {p.currency} {p.price.toLocaleString()}
                             </span>
                             <span className="text-xs text-zinc-400">
-                              / {p.billingCycle} · {p.sessionsPerWeek} ses./sem
+                              / {p.billingCycle} ({p.durationDays || 30}d) · {p.sessionsPerWeek} ses./sem
                             </span>
                           </div>
                           {p.description && <p className="text-xs text-zinc-300">{p.description}</p>}
@@ -1341,6 +1351,17 @@ export const GymAdminDashboard: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Duración (días)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      value={mPlanDurationDays}
+                      onChange={(e) => setMPlanDurationDays(Number(e.target.value))}
+                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-xs text-zinc-400 mb-1">Sesiones / semana</label>
                     <input
                       type="number"
@@ -1351,6 +1372,8 @@ export const GymAdminDashboard: React.FC = () => {
                       className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
                     />
                   </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3">
                   <div className="flex items-end pb-2">
                     <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
                       <input

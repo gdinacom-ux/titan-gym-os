@@ -157,6 +157,7 @@ model MembershipPlan {
   price           Float
   currency        String
   billingCycle    String
+  durationDays    Int            @default(30)
   sessionsPerWeek Int
   benefits        String[]
   active          Boolean        @default(true)

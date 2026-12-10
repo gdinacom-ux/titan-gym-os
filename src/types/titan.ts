@@ -14,6 +14,7 @@ export interface SubscriptionPlan {
   name: string;
   audience: string;
   priceUsd: number;
+  durationDays?: number;
   billingCycle: 'monthly' | 'annual';
   maxAthletes: number;
   features: string[];
@@ -30,7 +31,7 @@ export interface MembershipPlan {
   description: string;
   price: number;
   currency: 'USD' | 'EUR' | 'COP' | 'MXN';
-  billingCycle: 'mensual' | 'trimestral' | 'anual' | 'paquete';
+  billingCycle: 'mensual' | 'trimestral' | 'semestral' | 'anual' | 'paquete';
   sessionsPerWeek: number;
   benefits: string[];
   active: boolean;
