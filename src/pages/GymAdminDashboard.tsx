@@ -95,6 +95,8 @@ export const GymAdminDashboard: React.FC = () => {
   const [newRole, setNewRole] = useState<'athlete' | 'trainer' | 'staff' | 'gym_admin'>('athlete');
   const [newCoachId, setNewCoachId] = useState('');
   const [newPlanId, setNewPlanId] = useState('');
+  const [newStartDate, setNewStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newEndDate, setNewEndDate] = useState('');
   const [newProgramId, setNewProgramId] = useState('');
 
   // Membership plans CRUD state
@@ -192,6 +194,8 @@ export const GymAdminDashboard: React.FC = () => {
           role: isStaff ? 'athlete' : newRole,
           assignedTrainerId: newCoachId || trainers[0]?.id,
           membershipPlanId: newPlanId || undefined,
+          startDate: newStartDate || undefined,
+          endDate: newEndDate || undefined,
           assignedProgramId: !isStaff && newRole === 'athlete' && newProgramId ? newProgramId : undefined,
         }),
       });
@@ -200,6 +204,8 @@ export const GymAdminDashboard: React.FC = () => {
       setNewEmail('');
       setNewPassword('');
       setNewPlanId('');
+      setNewStartDate(new Date().toISOString().slice(0, 10));
+      setNewEndDate('');
       setNewProgramId('');
       setNotice(`Usuario ${res.user.name} registrado en ${tenant?.brandName}.`);
       void loadAll();
@@ -1077,6 +1083,28 @@ export const GymAdminDashboard: React.FC = () => {
                       )}
                     </>
                   )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">Fecha de inicio</label>
+                      <input
+                        type="date"
+                        value={newStartDate}
+                        onChange={(e) => setNewStartDate(e.target.value)}
+                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">
+                        {isStaff || newRole === 'athlete' ? 'Vencimiento / Fin (opc.)' : 'Fecha fin contrato (opc.)'}
+                      </label>
+                      <input
+                        type="date"
+                        value={newEndDate}
+                        onChange={(e) => setNewEndDate(e.target.value)}
+                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
+                      />
+                    </div>
+                  </div>
                   <button
                     type="submit"
                     className="w-full min-h-[46px] rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-1.5"
@@ -1530,4 +1558,5 @@ export const GymAdminDashboard: React.FC = () => {
     </div>
   );
 };
+
 

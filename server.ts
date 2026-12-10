@@ -986,7 +986,8 @@ async function startServer() {
             role: 'gym_admin',
             name: parsed.data.adminName.trim(),
             avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
-            active: true,
+            active: validEndDate ? validEndDate.getTime() >= Date.now() : true,
+          createdAt: validStartDate,
             mustChangePassword: false,
             salt,
             passwordHash,
@@ -1622,6 +1623,8 @@ async function startServer() {
         weightKg: z.number().min(30).max(300).optional(),
         age: z.number().int().min(12).max(100).optional(),
         level: z.enum(['beginner', 'intermediate', 'elite']).optional(),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
@@ -1658,8 +1661,8 @@ async function startServer() {
           : undefined;
 
       const trainerProfile =
-        parsed.data.role === 'trainer'
-          ? { specialty: 'Entrenamiento Funcional & Fuerza', bio: 'Coach certificado', certifications: ['NSCA'] }
+        parsed.data.role !== 'athlete'
+          ? { specialty: parsed.data.role === 'trainer' ? 'Entrenamiento Funcional & Fuerza' : 'Gestión Operativa', bio: '', certifications: [], ...(validEndDate ? { endDate: validEndDate.toISOString().slice(0, 10) } : {}) }
           : undefined;
 
       const createdRow = await prisma.user.create({
@@ -1673,7 +1676,8 @@ async function startServer() {
             parsed.data.role === 'trainer'
               ? '/src/assets/images/avatar_coach_titan_1795133653182.jpg'
               : '/src/assets/images/exercise_barbell_squat_1795133652464.jpg',
-          active: true,
+          active: validEndDate ? validEndDate.getTime() >= Date.now() : true,
+          createdAt: validStartDate,
           mustChangePassword: false,
           assignedTrainerId: parsed.data.assignedTrainerId || null,
           athleteProfile: athleteProfile ? (athleteProfile as unknown as Prisma.InputJsonValue) : undefined,
@@ -1696,8 +1700,9 @@ async function startServer() {
               tenantId,
               userId: createdRow.id,
               membershipPlanId: mPlan.id,
-              status: 'active',
-              expiresAt: new Date(Date.now() + 30 * 86400000),
+              status: validEndDate && validEndDate.getTime() < Date.now() ? 'expired' : 'active',
+              startedAt: validStartDate,
+              expiresAt: validEndDate || new Date(validStartDate.getTime() + 30 * 86400000),
             },
           });
         }
@@ -2935,7 +2940,8 @@ async function startServer() {
             level: source.level || 'intermediate',
             durationWeeks: source.durationWeeks,
             goal: source.goal,
-            active: true,
+            active: validEndDate ? validEndDate.getTime() >= Date.now() : true,
+          createdAt: validStartDate,
             assignedAthleteIds: [],
             createdByTrainerId: req.currentUser!.id,
             weeks: clonedWeeks as unknown as Prisma.InputJsonValue,
@@ -4110,4 +4116,5 @@ async function startServer() {
 }
 
 startServer();
+
 
