@@ -460,7 +460,7 @@ export function registerBackupAndReportsRoutes(
       const now = Date.now();
       const fiveDaysMs = 5 * 86400000;
 
-      const [athletes, plans, subscriptions, payments] = await Promise.all([
+      const [athletes, coaches, plans, subscriptions, payments] = await Promise.all([
         prisma.user.findMany({
           where: { tenantId, role: 'athlete' },
           select: {
@@ -474,11 +474,13 @@ export function registerBackupAndReportsRoutes(
           },
           orderBy: { name: 'asc' },
         }),
+        prisma.user.findMany({ where: { tenantId, role: { in: ['trainer', 'gym_admin'] } }, select: { id: true, name: true } }),
         prisma.membershipPlan.findMany({ where: { tenantId } }),
         prisma.subscription.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' } }),
         prisma.payment.findMany({ where: { tenantId }, orderBy: { paidAt: 'desc' } }),
       ]);
 
+      const coachMap = new Map(coaches.map((c) => [c.id, c.name]));
       const planMap = new Map(plans.map((p) => [p.id, p]));
       const latestSubByUser = new Map<string, (typeof subscriptions)[number]>();
       for (const s of subscriptions) {
@@ -531,6 +533,11 @@ export function registerBackupAndReportsRoutes(
           active: a.active,
           planId: plan?.id || null,
           planName: plan?.name || 'Sin plan asignado',
+          planDescription: plan?.description || '',
+          billingCycle: plan?.billingCycle || 'mensual',
+          sessionsPerWeek: plan?.sessionsPerWeek ?? null,
+          joinedAt: a.createdAt,
+          coachName: a.assignedTrainerId ? (coachMap.get(a.assignedTrainerId) || 'Sin asignar') : 'Sin asignar',
           planPrice,
           currency: plan?.currency || 'USD',
           billingStatus,
@@ -831,3 +838,4 @@ export function registerBackupAndReportsRoutes(
     }),
   );
 }
+

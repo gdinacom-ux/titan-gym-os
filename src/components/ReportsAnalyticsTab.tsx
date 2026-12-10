@@ -21,6 +21,11 @@ interface AthletePaymentRow {
   email: string;
   active: boolean;
   planName: string;
+  planDescription?: string;
+  billingCycle?: string;
+  sessionsPerWeek?: number | null;
+  joinedAt?: string;
+  coachName?: string;
   planPrice: number;
   currency: string;
   billingStatus: 'vigente' | 'por_vencer' | 'impago';
@@ -51,6 +56,11 @@ interface RevenueTransaction {
   athleteName: string;
   athleteEmail: string;
   planName: string;
+  planDescription?: string;
+  billingCycle?: string;
+  sessionsPerWeek?: number | null;
+  joinedAt?: string;
+  coachName?: string;
   method: string;
   reference: string;
   amount: number;
@@ -215,7 +225,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     if (subTab === 'cartera') {
       downloadCsvFile(
         `reporte-cartera-${slug}-${stamp}.csv`,
-        ['Atleta', 'Email', 'Plan', 'Estado', 'Dias_Mora', 'Saldo_Pendiente', 'Ultimo_Pago', 'Vence'],
+        ['Atleta', 'Email', 'Ingreso', 'Coach', 'Cuenta', 'Plan', 'Descripcion_Plan', 'Estado_Pago', 'Dias_Mora', 'Saldo_Pendiente', 'Ultimo_Pago', 'Vence'],
         carteraItems.map((i) => [
           i.name,
           i.email,
@@ -416,24 +426,45 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
                         <td className="px-4 py-3">
                           <div className="font-semibold text-white">{row.name}</div>
                           <div className="text-xs text-zinc-500">{row.email}</div>
+                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
+                            <span>Ingreso: {row.joinedAt ? new Date(row.joinedAt).toLocaleDateString() : '-'}</span>
+                            <span>Coach: <strong className="text-zinc-300">{row.coachName || 'Sin asignar'}</strong></span>
+                          </div>
                         </td>
-                        <td className="px-4 py-3 text-xs">{row.planName}</td>
-                        <td className="px-4 py-3">
-                          {row.billingStatus === 'vigente' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Vigente
-                            </span>
+                        <td className="px-4 py-3 max-w-xs">
+                          <div className="text-xs font-semibold text-white">
+                            {row.planName} {row.planPrice > 0 ? (90{row.planPrice}/) : ''}
+                          </div>
+                          {row.planDescription && (
+                            <div className="mt-0.5 text-[11px] text-zinc-400 leading-snug">{row.planDescription}</div>
                           )}
-                          {row.billingStatus === 'por_vencer' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                              <Clock className="w-3.5 h-3.5" /> Por vencer
+                          {row.sessionsPerWeek ? (
+                            <div className="mt-0.5 text-[11px] text-zinc-500">{row.sessionsPerWeek} sesiones/semana</div>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 space-y-1.5">
+                          <div>
+                            <span className={inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium }>
+                              {row.active ? 'Activo' : 'Inactivo'}
                             </span>
-                          )}
-                          {row.billingStatus === 'impago' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-300">
-                              <AlertCircle className="w-3.5 h-3.5" /> Impago
-                            </span>
-                          )}
+                          </div>
+                          <div>
+                            {row.billingStatus === 'vigente' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Al día
+                              </span>
+                            )}
+                            {row.billingStatus === 'por_vencer' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+                                <Clock className="w-3.5 h-3.5" /> Por vencer
+                              </span>
+                            )}
+                            {row.billingStatus === 'impago' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-300">
+                                <AlertCircle className="w-3.5 h-3.5" /> Impago
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-xs">
                           {row.billingStatus === 'impago'
@@ -746,5 +777,6 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
 
 
