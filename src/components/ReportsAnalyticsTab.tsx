@@ -226,10 +226,14 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
       downloadCsvFile(
         `reporte-cartera-${slug}-${stamp}.csv`,
         ['Atleta', 'Email', 'Ingreso', 'Coach', 'Cuenta', 'Plan', 'Descripcion_Plan', 'Estado_Pago', 'Dias_Mora', 'Saldo_Pendiente', 'Ultimo_Pago', 'Vence'],
-        carteraItems.map((i) => [
+        filteredCartera.map((i) => [
           i.name,
           i.email,
+          i.joinedAt ? i.joinedAt.slice(0, 10) : '-',
+          i.coachName || 'Sin asignar',
+          i.active ? 'ACTIVO' : 'INACTIVO',
           i.planName,
+          i.planDescription || '-',
           i.billingStatus.toUpperCase(),
           i.daysOverdue,
           i.pendingBalance,
@@ -284,6 +288,185 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     }
   };
 
+  const handlePrintFormalReport = () => {
+    const brandName = tenant?.brandName || 'Titan Gym OS';
+    const logoUrl = tenant?.logoUrl || '';
+    const primaryColor = tenant?.primaryColor || '#111827';
+    const issuedAt = new Date().toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' });
+    const esc = (v: unknown) =>
+      String(v ?? '-')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    let reportTitle = '';
+    let reportSubtitle = '';
+    let kpiHtml = '';
+    let headers: string[] = [];
+    let rowsHtml = '';
+
+    if (subTab === 'cartera') {
+      reportTitle = 'REPORTE DE CARTERA DE ATLETAS Y ESTADO DE MEMBRESÍAS';
+      reportSubtitle = 'Listado detallado de atletas activos, plan contratado, estado de cuenta, mora y saldos pendientes.';
+      kpiHtml = `
+        <div class="kpi"><div class="kpi-lbl">Total Atletas</div><div class="kpi-val">${filteredCartera.length}</div></div>
+        <div class="kpi"><div class="kpi-lbl">Al Día / Vigentes</div><div class="kpi-val ok">${carteraSummary.vigentes}</div></div>
+        <div class="kpi"><div class="kpi-lbl">Impagos / En Mora</div><div class="kpi-val bad">${carteraSummary.impagos}</div></div>
+        <div class="kpi"><div class="kpi-lbl">Saldo Pendiente</div><div class="kpi-val">$${carteraSummary.totalPendingAmount.toLocaleString()}</div></div>
+      `;
+      headers = ['Atleta', 'Ingreso', 'Coach', 'Plan y Descripción', 'Cuenta', 'Estado Pago', 'Mora / Vence', 'Saldo'];
+      rowsHtml = filteredCartera
+        .map((r) => {
+          const statusLabel = r.billingStatus === 'vigente' ? 'AL DÍA' : r.billingStatus === 'por_vencer' ? 'POR VENCER' : 'IMPAGO';
+          const statusClass = r.billingStatus === 'vigente' ? 'badge-ok' : r.billingStatus === 'por_vencer' ? 'badge-warn' : 'badge-bad';
+          const moraText =
+            r.billingStatus === 'impago'
+              ? `${r.daysOverdue} día(s) mora`
+              : r.validUntil
+                ? `Vence: ${new Date(r.validUntil).toLocaleDateString()}`
+                : 'Al día';
+          return `<tr>
+            <td><strong>${esc(r.name)}</strong><br/><span class="muted">${esc(r.email)}</span></td>
+            <td>${r.joinedAt ? new Date(r.joinedAt).toLocaleDateString() : '-'}</td>
+            <td>${esc(r.coachName || 'Sin asignar')}</td>
+            <td><strong>${esc(r.planName)}</strong>${r.planPrice > 0 ? ` ($${r.planPrice}/${esc(r.billingCycle || 'mes')})` : ''}${r.planDescription ? `<br/><span class="muted">${esc(r.planDescription)}</span>` : ''}</td>
+            <td><span class="badge ${r.active ? 'badge-info' : 'badge-muted'}">${r.active ? 'ACTIVO' : 'INACTIVO'}</span></td>
+            <td><span class="badge ${statusClass}">${statusLabel}</span></td>
+            <td>${esc(moraText)}</td>
+            <td class="num"><strong>$${r.pendingBalance.toLocaleString()}</strong></td>
+          </tr>`;
+        })
+        .join('');
+    } else if (subTab === 'coaches') {
+      reportTitle = 'REPORTE DE PRODUCTIVIDAD Y RENDIMIENTO DE COACHES';
+      reportSubtitle = 'Seguimiento de cartera asignada, programas activos, sesiones completadas (30 días) y adherencia.';
+      headers = ['Coach', 'Atletas Asignados', 'Programas Activos', 'Sesiones (30d)', 'Adherencia', 'Inactivos (7d)', 'RPE Promedio'];
+      rowsHtml = coachesReport
+        .map(
+          (c) => `<tr>
+            <td><strong>${esc(c.name)}</strong><br/><span class="muted">${esc(c.email)}</span></td>
+            <td class="num">${c.assignedAthletesCount}</td>
+            <td class="num">${c.activeProgramsCount}</td>
+            <td class="num">${c.completedSessions30d}</td>
+            <td class="num"><strong>${c.adherencePct}%</strong></td>
+            <td class="num">${c.inactiveAssignedCount}</td>
+            <td class="num">${c.avgRpe ?? '-'}</td>
+          </tr>`,
+        )
+        .join('');
+    } else if (subTab === 'ingresos') {
+      reportTitle = 'REPORTE DE INGRESOS Y MOVIMIENTOS DE CAJA';
+      reportSubtitle = `Detalle de pagos recaudados del período ${dateFrom} al ${dateTo}.`;
+      kpiHtml = `
+        <div class="kpi"><div class="kpi-lbl">Total Recaudado</div><div class="kpi-val ok">$${revenueTotal.toLocaleString()}</div></div>
+        <div class="kpi"><div class="kpi-lbl">Transacciones</div><div class="kpi-val">${transactions.length}</div></div>
+      `;
+      headers = ['Fecha', 'Atleta', 'Plan', 'Método', 'Referencia', 'Monto'];
+      rowsHtml = transactions
+        .map(
+          (t) => `<tr>
+            <td>${t.paidAt.slice(0, 10)}</td>
+            <td><strong>${esc(t.athleteName)}</strong></td>
+            <td>${esc(t.planName)}</td>
+            <td>${esc(t.method)}</td>
+            <td>${esc(t.reference || '-')}</td>
+            <td class="num"><strong>$${t.amount.toLocaleString()} ${esc(t.currency)}</strong></td>
+          </tr>`,
+        )
+        .join('');
+    } else {
+      reportTitle = 'REPORTE DE ASISTENCIA, RETENCIÓN Y PROGRESO FÍSICO';
+      reportSubtitle = 'Control de frecuencia de entrenamiento (30 días), días de ausencia y alertas de abandono.';
+      headers = ['Atleta', 'Sesiones (30d)', 'Check-ins (30d)', 'Días Ausente', 'Riesgo Abandono', 'Peso Actual'];
+      rowsHtml = attendanceRows
+        .map((r) => {
+          const riskLabel = r.riskLevel === 'alto' ? 'RIESGO ALTO' : r.riskLevel === 'medio' ? 'RIESGO MEDIO' : 'ÓPTIMO';
+          const riskClass = r.riskLevel === 'alto' ? 'badge-bad' : r.riskLevel === 'medio' ? 'badge-warn' : 'badge-ok';
+          return `<tr>
+            <td><strong>${esc(r.name)}</strong><br/><span class="muted">${esc(r.email)}</span></td>
+            <td class="num">${r.sessions30d}</td>
+            <td class="num">${r.checkIns30d}</td>
+            <td class="num">${r.daysAbsent} d</td>
+            <td><span class="badge ${riskClass}">${riskLabel}</span></td>
+            <td class="num">${r.latestWeightKg ? `${r.latestWeightKg} kg` : '-'}</td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    const win = window.open('', '_blank', 'width=1024,height=768');
+    if (!win) {
+      onNotice?.('Permite las ventanas emergentes en tu navegador para generar el reporte PDF.');
+      return;
+    }
+
+    win.document.write(`<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(reportTitle)} - ${esc(brandName)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #111827; margin: 0; padding: 0; font-size: 11px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid ${esc(primaryColor)}; padding-bottom: 12px; margin-bottom: 14px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { height: 46px; width: 46px; object-fit: contain; border-radius: 8px; }
+    .brand-name { font-size: 20px; font-weight: 800; letter-spacing: 0.4px; color: #09090b; text-transform: uppercase; }
+    .report-title { font-size: 13px; font-weight: 700; color: #1f2937; margin-top: 2px; }
+    .report-sub { font-size: 11px; color: #4b5563; margin-top: 2px; }
+    .meta { text-align: right; font-size: 10px; color: #4b5563; line-height: 1.5; }
+    .kpis { display: flex; gap: 10px; margin-bottom: 14px; }
+    .kpi { flex: 1; border: 1px solid #d1d5db; border-radius: 6px; padding: 8px 12px; background: #f9fafb; }
+    .kpi-lbl { font-size: 9.5px; text-transform: uppercase; color: #6b7280; font-weight: 700; }
+    .kpi-val { font-size: 16px; font-weight: 800; color: #111827; margin-top: 2px; }
+    .kpi-val.ok { color: #047857; }
+    .kpi-val.bad { color: #be123c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    th { background: #111827; color: #ffffff; text-align: left; padding: 7px 8px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; }
+    td { border-bottom: 1px solid #e5e7eb; padding: 7px 8px; vertical-align: top; }
+    tr:nth-child(even) td { background: #f9fafb; }
+    .num { text-align: right; white-space: nowrap; }
+    .muted { color: #6b7280; font-size: 10px; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; }
+    .badge-ok { background: #d1fae5; color: #065f46; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-bad { background: #ffe4e6; color: #9f1239; }
+    .badge-info { background: #e0f2fe; color: #075985; }
+    .badge-muted { background: #f3f4f6; color: #374151; }
+    .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #d1d5db; display: flex; justify-content: space-between; font-size: 9.5px; color: #6b7280; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      ${logoUrl ? `<img src="${esc(logoUrl)}" alt="Logo" />` : ''}
+      <div>
+        <div class="brand-name">${esc(brandName)}</div>
+        <div class="report-title">${esc(reportTitle)}</div>
+        <div class="report-sub">${esc(reportSubtitle)}</div>
+      </div>
+    </div>
+    <div class="meta">
+      <div><strong>Fecha de emisión:</strong> ${esc(issuedAt)}</div>
+      <div><strong>Registros incluidos:</strong> ${rowsHtml ? (rowsHtml.match(/<tr>/g) || []).length : 0}</div>
+    </div>
+  </div>
+  ${kpiHtml ? `<div class="kpis">${kpiHtml}</div>` : ''}
+  <table>
+    <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rowsHtml || `<tr><td colspan="${headers.length}" style="text-align:center;padding:16px;color:#6b7280;">Sin registros para mostrar en este reporte.</td></tr>`}</tbody>
+  </table>
+  <div class="footer">
+    <span>${esc(brandName)} · Reporte Administrativo Confidencial</span>
+    <span>Generado por Titan Gym OS</span>
+  </div>
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
+</body>
+</html>`);
+    win.document.close();
+  };
+
   const filteredCartera =
     carteraFilter === 'all' ? carteraItems : carteraItems.filter((i) => i.billingStatus === carteraFilter);
 
@@ -312,7 +495,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrintFormalReport}
             className="inline-flex items-center gap-1.5 rounded-xl px-3.5 min-h-[40px] text-xs font-semibold text-zinc-950"
             style={{ backgroundColor: 'var(--titan-primary)' }}
           >
@@ -777,6 +960,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
 
 
 
