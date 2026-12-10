@@ -27,8 +27,7 @@ export const BackupRestoreTab: React.FC<{ onNotice?: (msg: string) => void }> = 
   const loadHistory = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/gym/backup/history');
-      const data = await res.json();
+      const data = await apiFetch<any>('/api/gym/backup/history');
       if (data.success) setHistory(data.history || []);
     } catch {
       // silencioso
@@ -46,9 +45,8 @@ export const BackupRestoreTab: React.FC<{ onNotice?: (msg: string) => void }> = 
     setErrorMsg('');
     setStatusMsg('');
     try {
-      const res = await apiFetch('/api/gym/backup/export');
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || 'No se pudo generar el respaldo.');
+      const data = await apiFetch<any>('/api/gym/backup/export');
+      if (!data?.success) throw new Error(data.message || 'No se pudo generar el respaldo.');
 
       const blob = new Blob([JSON.stringify(data.snapshot, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -77,9 +75,8 @@ export const BackupRestoreTab: React.FC<{ onNotice?: (msg: string) => void }> = 
     setErrorMsg('');
     setStatusMsg('');
     try {
-      const res = await apiFetch('/api/gym/backup/cloud', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || 'No se pudo guardar en Supabase Storage.');
+      const data = await apiFetch<any>('/api/gym/backup/cloud', { method: 'POST' });
+      if (!data?.success) throw new Error(data.message || 'No se pudo guardar en Supabase Storage.');
 
       const msg = `Copia guardada en la nube (${data.storagePath}).`;
       setStatusMsg(msg);
@@ -120,13 +117,12 @@ export const BackupRestoreTab: React.FC<{ onNotice?: (msg: string) => void }> = 
     setErrorMsg('');
     setStatusMsg('');
     try {
-      const res = await apiFetch('/api/gym/backup/restore', {
+      const data = await apiFetch<any>('/api/gym/backup/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(pendingPayload),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || 'Error al restaurar el respaldo.');
+      if (!data?.success) throw new Error(data.message || 'Error al restaurar el respaldo.');
 
       const s = data.summary || {};
       const msg = `Restauración exitosa: ${s.restoredPlans || 0} planes, ${s.restoredPrograms || 0} programas, ${s.restoredExercises || 0} ejercicios, ${s.restoredPayments || 0} pagos.`;
@@ -334,3 +330,4 @@ export const BackupRestoreTab: React.FC<{ onNotice?: (msg: string) => void }> = 
     </div>
   );
 };
+

@@ -130,8 +130,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
   const fetchCartera = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/gym/reports/athletes-payments');
-      const data = await res.json();
+      const data = await apiFetch<any>('/api/gym/reports/athletes-payments');
       if (data.success) {
         setCarteraSummary(data.summary);
         setCarteraItems(data.items || []);
@@ -144,8 +143,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
   const fetchCoaches = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/gym/reports/coaches');
-      const data = await res.json();
+      const data = await apiFetch<any>('/api/gym/reports/coaches');
       if (data.success) setCoachesReport(data.coaches || []);
     } finally {
       setLoading(false);
@@ -155,8 +153,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
   const fetchRevenue = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch(`/api/gym/reports/revenue?from=${dateFrom}&to=${dateTo}`);
-      const data = await res.json();
+      const data = await apiFetch<any>(`/api/gym/reports/revenue?from=${dateFrom}&to=${dateTo}`);
       if (data.success) {
         setRevenueTotal(data.totalCollected || 0);
         setRevenueMethods(data.byMethod || []);
@@ -170,8 +167,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
   const fetchAttendance = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/gym/reports/attendance');
-      const data = await res.json();
+      const data = await apiFetch<any>('/api/gym/reports/attendance');
       if (data.success) setAttendanceRows(data.rows || []);
     } finally {
       setLoading(false);
@@ -190,7 +186,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     if (!payingAthlete) return;
     setSavingPay(true);
     try {
-      const res = await apiFetch('/api/gym/payments', {
+      const data = await apiFetch<any>('/api/gym/payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -202,8 +198,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
           monthsCovered: payMonths,
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      if (data?.success) {
         onNotice?.(`Pago registrado para ${payingAthlete.name}.`);
         setPayingAthlete(null);
         setPayReference('');
@@ -751,3 +746,5 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
+
