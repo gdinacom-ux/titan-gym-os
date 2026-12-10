@@ -433,7 +433,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
                         </td>
                         <td className="px-4 py-3 max-w-xs">
                           <div className="text-xs font-semibold text-white">
-                            {row.planName} {row.planPrice > 0 ? (90{row.planPrice}/) : ''}
+                            {row.planName}{row.planPrice > 0 ? ` (${row.planPrice}/${row.billingCycle || 'mes'})` : ''}
                           </div>
                           {row.planDescription && (
                             <div className="mt-0.5 text-[11px] text-zinc-400 leading-snug">{row.planDescription}</div>
@@ -777,6 +777,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
 
 
 
