@@ -444,7 +444,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
                         </td>
                         <td className="px-4 py-3 space-y-1.5">
                           <div>
-                            <span className={inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium }>
+                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${row.active ? 'bg-sky-500/15 text-sky-300' : 'bg-zinc-500/20 text-zinc-400'}`}>
                               {row.active ? 'Activo' : 'Inactivo'}
                             </span>
                           </div>
@@ -777,6 +777,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
 
 
 
