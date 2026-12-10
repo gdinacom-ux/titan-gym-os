@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   BarChart3,
+  DatabaseBackup,
+  FileSpreadsheet,
   CreditCard,
   Download,
   Dumbbell,
@@ -21,6 +23,8 @@ import {
   X,
 } from 'lucide-react';
 import { AnalyticsOverviewPanel } from '../components/AnalyticsOverviewPanel';
+import { BackupRestoreTab } from '../components/BackupRestoreTab';
+import { ReportsAnalyticsTab } from '../components/ReportsAnalyticsTab';
 import { BrandHeader } from '../components/BrandHeader';
 import { ChatPanel } from '../components/ChatPanel';
 import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
@@ -33,7 +37,7 @@ import { uploadImageFile } from '../lib/uploadImage';
 import { useTitanStore } from '../store/useTitanStore';
 import type { AuditLog, Exercise, MembershipPlan, Program, Role, Tenant, User } from '../types/titan';
 
-type AdminSection = 'dashboard' | 'analytics' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
+type AdminSection = 'dashboard' | 'analytics' | 'reports' | 'backup' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
 
 interface DashboardPayload {
   kpis: {
@@ -495,6 +499,7 @@ export const GymAdminDashboard: React.FC = () => {
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }>; hideForStaff?: boolean }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'analytics', label: 'Métricas & Rendimiento', icon: BarChart3, hideForStaff: true },
+    { id: 'reports', label: 'Reportes & Cartera', icon: FileSpreadsheet },
     { id: 'athletes', label: 'Atletas y Staff', icon: Users },
     { id: 'plans', label: 'Planes', icon: CreditCard, hideForStaff: true },
     { id: 'programs', label: 'Programas', icon: Dumbbell, hideForStaff: true },
@@ -502,6 +507,7 @@ export const GymAdminDashboard: React.FC = () => {
     { id: 'messages', label: 'Mensajes', icon: MessageSquare, hideForStaff: true },
     { id: 'branding', label: 'Personalización', icon: Palette, hideForStaff: true },
     { id: 'audit', label: 'Auditoría', icon: Shield, hideForStaff: true },
+    { id: 'backup', label: 'Respaldos', icon: DatabaseBackup, hideForStaff: true },
   ];
 
   const roleLabels: Record<Role, string> = {
@@ -574,7 +580,16 @@ export const GymAdminDashboard: React.FC = () => {
             <AnalyticsOverviewPanel expectedScope="gym_admin" />
           )}
 
-          {/* DASHBOARD */}
+                    {/* REPORTES OPERATIVOS Y FINANCIEROS */}
+          {section === 'reports' && (
+            <ReportsAnalyticsTab isStaff={isStaff} onNotice={setNotice} />
+          )}
+
+          {/* RESPALDO Y RECUPERACIÓN */}
+          {section === 'backup' && !isStaff && (
+            <BackupRestoreTab onNotice={setNotice} />
+          )}
+{/* DASHBOARD */}
           {section === 'dashboard' && dashboard && (
             <div className="space-y-6">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1515,3 +1530,4 @@ export const GymAdminDashboard: React.FC = () => {
     </div>
   );
 };
+

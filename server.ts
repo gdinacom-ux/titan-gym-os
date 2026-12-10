@@ -1,4 +1,4 @@
-import 'dotenv/config';
+﻿import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -47,6 +47,7 @@ import {
 } from './src/server/services/auth.service.ts';
 import { mailService } from './src/server/services/mail.service.ts';
 import { uploadToSupabaseStorage, validateImageMagicBytes } from './src/server/storage.ts';
+import { registerBackupAndReportsRoutes } from './src/server/backupAndReports.routes.ts';
 import type {
   AthleteProfile,
   Exercise,
@@ -3964,6 +3965,8 @@ async function startServer() {
     }),
   );
 
+  registerBackupAndReportsRoutes(app, { requireAuth, requireRoles });
+
   // Unknown /api routes always return clean JSON 404
   app.use('/api', (_req, res) => {
     return sendError(res, 404, 'Endpoint no encontrado.');
@@ -4107,3 +4110,4 @@ async function startServer() {
 }
 
 startServer();
+
