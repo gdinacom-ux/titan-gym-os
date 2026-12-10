@@ -129,7 +129,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
 
   // Ingresos state
   const [dateFrom, setDateFrom] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
-  const [dateTo, setDateTo] = useState(() => { const d = new Date(); return ${d.getFullYear()}--; });
+  const [dateTo, setDateTo] = useState(() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); });
   const [revenueTotal, setRevenueTotal] = useState(0);
   const [revenueMethods, setRevenueMethods] = useState<Array<{ method: string; count: number; total: number }>>([]);
   const [transactions, setTransactions] = useState<RevenueTransaction[]>([]);
@@ -960,6 +960,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
 
 
 
