@@ -939,6 +939,10 @@ async function startServer() {
 
       const tenantId = `tenant-${slug}-${crypto.randomBytes(2).toString('hex')}`;
       const userId = `usr-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const parsedStartDate = parsed.data.startDate ? new Date(`${parsed.data.startDate}T12:00:00.000Z`) : new Date();
+      const validStartDate = Number.isNaN(parsedStartDate.getTime()) ? new Date() : parsedStartDate;
+      const parsedEndDate = parsed.data.endDate ? new Date(`${parsed.data.endDate}T23:59:59.999Z`) : null;
+      const validEndDate = parsedEndDate && !Number.isNaN(parsedEndDate.getTime()) ? parsedEndDate : null;
       const salt = generatePasswordSalt();
       const passwordHash = hashPassword(parsed.data.adminPassword, salt);
 
@@ -1624,7 +1628,7 @@ async function startServer() {
         age: z.number().int().min(12).max(100).optional(),
         level: z.enum(['beginner', 'intermediate', 'elite']).optional(),
         startDate: z.string().optional(),
-        endDate: z.string().optional(),
+        endDate: z.string().optional(),`r`n        monthsPaid: z.number().int().min(1).max(36).optional(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
@@ -1641,6 +1645,10 @@ async function startServer() {
       const salt = generatePasswordSalt();
       const passwordHash = hashPassword(parsed.data.password, salt);
       const userId = `usr-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const parsedStartDate = parsed.data.startDate ? new Date(`${parsed.data.startDate}T12:00:00.000Z`) : new Date();
+      const validStartDate = Number.isNaN(parsedStartDate.getTime()) ? new Date() : parsedStartDate;
+      const parsedEndDate = parsed.data.endDate ? new Date(`${parsed.data.endDate}T23:59:59.999Z`) : null;
+      const validEndDate = parsedEndDate && !Number.isNaN(parsedEndDate.getTime()) ? parsedEndDate : null;
 
       const athleteProfile: AthleteProfile | undefined =
         parsed.data.role === 'athlete'
@@ -1702,7 +1710,12 @@ async function startServer() {
               membershipPlanId: mPlan.id,
               status: validEndDate && validEndDate.getTime() < Date.now() ? 'expired' : 'active',
               startedAt: validStartDate,
-              expiresAt: validEndDate || new Date(validStartDate.getTime() + 30 * 86400000),
+              expiresAt: validEndDate || (() => {
+                const cycle = (mPlan.billingCycle || '').toLowerCase();
+                const cycleMonths = cycle.includes('anual') ? 12 : cycle.includes('semestral') ? 6 : cycle.includes('trimestral') ? 3 : 1;
+                const totalMonths = parsed.data.monthsPaid || cycleMonths;
+                return new Date(validStartDate.getTime() + totalMonths * 30 * 86400000);
+              })(),
             },
           });
         }
@@ -4116,5 +4129,6 @@ async function startServer() {
 }
 
 startServer();
+
 
 

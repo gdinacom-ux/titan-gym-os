@@ -163,7 +163,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
   const fetchRevenue = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiFetch<any>(`/api/gym/reports/revenue?from=${dateFrom}&to=${dateTo}`);
+      const data = await apiFetch<any>(`/api/gym/reports/revenue?from=${encodeURIComponent(dateFrom)}&to=${encodeURIComponent(dateTo)}&_t=${Date.now()}`);
       if (data.success) {
         setRevenueTotal(data.totalCollected || 0);
         setRevenueMethods(data.byMethod || []);
@@ -960,6 +960,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
     </div>
   );
 };
+
 
 
 

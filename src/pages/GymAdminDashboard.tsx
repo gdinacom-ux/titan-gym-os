@@ -96,7 +96,8 @@ export const GymAdminDashboard: React.FC = () => {
   const [newCoachId, setNewCoachId] = useState('');
   const [newPlanId, setNewPlanId] = useState('');
   const [newStartDate, setNewStartDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [newEndDate, setNewEndDate] = useState('');
+  const [newMonthsPaid, setNewMonthsPaid] = useState<number>(1);
+  const [newEndDate, setNewEndDate] = useState(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   const [newProgramId, setNewProgramId] = useState('');
 
   // Membership plans CRUD state
@@ -176,6 +177,23 @@ export const GymAdminDashboard: React.FC = () => {
     [programs],
   );
 
+  const computeEndDate30 = (startStr: string, months: number) => {
+    if (!startStr) return '';
+    const base = new Date(`${startStr}T12:00:00`);
+    if (Number.isNaN(base.getTime())) return '';
+    const end = new Date(base.getTime() + Math.max(1, months) * 30 * 86400000);
+    return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+  };
+
+  const handlePlanSelection = (planId: string) => {
+    setNewPlanId(planId);
+    const selected = membershipPlans.find((p) => p.id === planId);
+    const cycle = (selected?.billingCycle || '').toLowerCase();
+    const months = cycle.includes('anual') ? 12 : cycle.includes('semestral') ? 6 : cycle.includes('trimestral') ? 3 : 1;
+    setNewMonthsPaid(months);
+    setNewEndDate(computeEndDate30(newStartDate, months));
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -195,7 +213,7 @@ export const GymAdminDashboard: React.FC = () => {
           assignedTrainerId: newCoachId || trainers[0]?.id,
           membershipPlanId: newPlanId || undefined,
           startDate: newStartDate || undefined,
-          endDate: newEndDate || undefined,
+          endDate: newEndDate || undefined,`r`n          monthsPaid: newMonthsPaid,
           assignedProgramId: !isStaff && newRole === 'athlete' && newProgramId ? newProgramId : undefined,
         }),
       });
@@ -205,7 +223,8 @@ export const GymAdminDashboard: React.FC = () => {
       setNewPassword('');
       setNewPlanId('');
       setNewStartDate(new Date().toISOString().slice(0, 10));
-      setNewEndDate('');
+      setNewMonthsPaid(1);
+      setNewEndDate(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
       setNewProgramId('');
       setNotice(`Usuario ${res.user.name} registrado en ${tenant?.brandName}.`);
       void loadAll();
@@ -1063,7 +1082,7 @@ export const GymAdminDashboard: React.FC = () => {
                           <option key={tr.id} value={tr.id}>{tr.name}</option>
                         ))}
                       </select>
-                      <select value={newPlanId} onChange={(e) => setNewPlanId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                      <select value={newPlanId} onChange={(e) => handlePlanSelection(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
                         <option value="">Asignar plan de membresía (opcional)</option>
                         {membershipPlans.filter((p) => p.active).map((mp) => (
                           <option key={mp.id} value={mp.id}>
@@ -1083,19 +1102,45 @@ export const GymAdminDashboard: React.FC = () => {
                       )}
                     </>
                   )}
+                  {(isStaff || newRole === 'athlete') && (
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">Duración / Meses pagados (base 30 días/mes)</label>
+                      <select
+                        value={newMonthsPaid}
+                        onChange={(e) => {
+                          const m = Number(e.target.value);
+                          setNewMonthsPaid(m);
+                          setNewEndDate(computeEndDate30(newStartDate, m));
+                        }}
+                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white"
+                      >
+                        <option value={1}>1 mes (30 días)</option>
+                        <option value={2}>2 meses (60 días)</option>
+                        <option value={3}>3 meses — Trimestral (90 días)</option>
+                        <option value={6}>6 meses — Semestral (180 días)</option>
+                        <option value={12}>12 meses — Anual (360 días)</option>
+                      </select>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] text-zinc-400 mb-1">Fecha de inicio</label>
                       <input
                         type="date"
                         value={newStartDate}
-                        onChange={(e) => setNewStartDate(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewStartDate(val);
+                          if (isStaff || newRole === 'athlete') {
+                            setNewEndDate(computeEndDate30(val, newMonthsPaid));
+                          }
+                        }}
                         className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] text-zinc-400 mb-1">
-                        {isStaff || newRole === 'athlete' ? 'Vencimiento / Fin (opc.)' : 'Fecha fin contrato (opc.)'}
+                        {isStaff || newRole === 'athlete' ? `Vencimiento (${newMonthsPaid * 30}d)` : 'Fecha fin contrato (opc.)'}
                       </label>
                       <input
                         type="date"
@@ -1558,5 +1603,6 @@ export const GymAdminDashboard: React.FC = () => {
     </div>
   );
 };
+
 
 
