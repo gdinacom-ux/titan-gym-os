@@ -1628,7 +1628,8 @@ async function startServer() {
         age: z.number().int().min(12).max(100).optional(),
         level: z.enum(['beginner', 'intermediate', 'elite']).optional(),
         startDate: z.string().optional(),
-        endDate: z.string().optional(),`r`n        monthsPaid: z.number().int().min(1).max(36).optional(),
+        endDate: z.string().optional(),
+        monthsPaid: z.number().int().min(1).max(36).optional(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
@@ -4129,6 +4130,7 @@ async function startServer() {
 }
 
 startServer();
+
 
 
 

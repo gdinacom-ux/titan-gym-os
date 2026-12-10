@@ -213,7 +213,8 @@ export const GymAdminDashboard: React.FC = () => {
           assignedTrainerId: newCoachId || trainers[0]?.id,
           membershipPlanId: newPlanId || undefined,
           startDate: newStartDate || undefined,
-          endDate: newEndDate || undefined,`r`n          monthsPaid: newMonthsPaid,
+          endDate: newEndDate || undefined,
+          monthsPaid: newMonthsPaid,
           assignedProgramId: !isStaff && newRole === 'athlete' && newProgramId ? newProgramId : undefined,
         }),
       });
@@ -1603,6 +1604,7 @@ export const GymAdminDashboard: React.FC = () => {
     </div>
   );
 };
+
 
 
 
