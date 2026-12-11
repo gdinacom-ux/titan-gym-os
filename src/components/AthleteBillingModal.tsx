@@ -46,6 +46,15 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
 }) => {
   const apiFetch = useTitanStore((s) => s.apiFetch);
   const [payments, setPayments] = useState<AthletePaymentRow[]>([]);
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const sameDayPayments = payments.filter((p) => p.paidAt && p.paidAt.slice(0, 10) === todayStr);
+  const latestValidUntil = payments
+    .map((p) => (p.validUntil ? new Date(p.validUntil) : null))
+    .filter((d) => Boolean(d && !Number.isNaN(d.getTime())))
+    .sort((a, b) => b.getTime() - a.getTime())[0] || null;
+  const hasActiveFutureCoverage = Boolean(latestValidUntil && latestValidUntil.getTime() > Date.now());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
