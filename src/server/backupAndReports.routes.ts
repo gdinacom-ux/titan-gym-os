@@ -757,17 +757,6 @@ export function registerBackupAndReportsRoutes(
         });
       }
 
-      await prisma.user.update({
-        where: { id: athlete.id },
-        data: {
-          athleteProfile: {
-            ...prof,
-            status: 'active',
-            endDate: validUntil.toISOString().slice(0, 10),
-          },
-        },
-      });
-
       const payment = await prisma.payment.create({
         data: {
           id: `pay-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
@@ -789,14 +778,19 @@ export function registerBackupAndReportsRoutes(
         where: { id: athlete.id },
         data: {
           active: true,
-          athleteProfile: { ...prof, membershipStatus: 'active' } as Prisma.InputJsonValue,
+          athleteProfile: {
+            ...prof,
+            status: 'active',
+            membershipStatus: 'active',
+            endDate: validUntil.toISOString().slice(0, 10),
+          } as Prisma.InputJsonValue,
         },
       });
 
       await appendAuditLog({
         tenantId,
-        userId: req.currentUser?.id,
-        userEmail: req.currentUser?.email,
+        userId: req.auth!.userId,
+        userEmail: req.auth!.email || 'admin@gym.local',
         action: 'PAYMENT_REGISTERED',
         entity: 'Payment',
         entityId: payment.id,
