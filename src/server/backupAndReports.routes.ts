@@ -576,11 +576,19 @@ export function registerBackupAndReportsRoutes(
       if (!athlete) {
         return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
       }
-      const sameEmailUsers = await prisma.user.findMany({
-        where: { email: { equals: athlete.email, mode: 'insensitive' }, tenantId: athlete.tenantId },
+      const matchedUsers = await prisma.user.findMany({
+        where: {
+          OR: [
+            { id: athlete.id },
+            { email: { equals: athlete.email.trim(), mode: 'insensitive' } },
+            ...(athlete.name
+              ? [{ name: { equals: athlete.name.trim(), mode: 'insensitive' }, tenantId: athlete.tenantId }]
+              : []),
+          ],
+        },
         select: { id: true },
       });
-      const candidateUserIds = Array.from(new Set([athlete.id, ...sameEmailUsers.map((u) => u.id)]));
+      const candidateUserIds = Array.from(new Set([athlete.id, ...matchedUsers.map((u) => u.id)]));
 
       const payments = await prisma.payment.findMany({
         where: { userId: { in: candidateUserIds } },

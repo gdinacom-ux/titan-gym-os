@@ -1301,12 +1301,25 @@ export const AthleteApp: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      apiFetch<{ payments?: typeof myPayments }>('/api/athlete/payments')
-                        .then((res) => setMyPayments(res.payments || []))
-                        .catch((err) => alert(err instanceof Error ? err.message : 'Error al consultar pagos'));
+                    onClick={async (e) => {
+                      const btn = e.currentTarget;
+                      btn.textContent = 'Buscando...';
+                      btn.disabled = true;
+                      try {
+                        const res = await apiFetch<{ payments?: typeof myPayments; athlete?: { id?: string; email?: string } }>('/api/athlete/payments');
+                        const list = res.payments || [];
+                        setMyPayments(list);
+                        if (list.length === 0) {
+                          alert(`Sin pagos vinculados para ${res.athlete?.email || user?.email || 'este atleta'} (ID: ${res.athlete?.id || user?.id})`);
+                        }
+                      } catch (err) {
+                        alert(err instanceof Error ? err.message : 'Error al consultar pagos');
+                      } finally {
+                        btn.textContent = 'Actualizar';
+                        btn.disabled = false;
+                      }
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-white border border-white/10 transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-white border border-white/10 transition-colors disabled:opacity-50"
                   >
                     Actualizar
                   </button>
