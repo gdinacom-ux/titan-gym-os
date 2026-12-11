@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -79,6 +79,13 @@ export const GymAdminDashboard: React.FC = () => {
   const [userPage, setUserPage] = useState(1);
   const [userPageSize, setUserPageSize] = useState(15);
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(''), 4500);
+    return () => window.clearTimeout(t);
+  }, [notice]);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [billingAthlete, setBillingAthlete] = useState<User | null>(null);
   const [editUserName, setEditUserName] = useState('');
@@ -209,20 +216,23 @@ export const GymAdminDashboard: React.FC = () => {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creatingUser) return;
     setError('');
     const pwError = validateStrongPassword(newPassword);
     if (pwError) {
       setError(pwError);
       return;
     }
+    setCreatingUser(true);
     try {
+      const targetRole = isStaff ? 'athlete' : newRole;
       const res = await apiFetch<{ user: User }>('/api/users', {
         method: 'POST',
         body: JSON.stringify({
           name: newName,
           email: newEmail,
           password: newPassword,
-          role: isStaff ? 'athlete' : newRole,
+          role: targetRole,
           assignedTrainerId: newCoachId || trainers[0]?.id,
           membershipPlanId: newPlanId || undefined,
           startDate: newStartDate || undefined,
@@ -231,6 +241,13 @@ export const GymAdminDashboard: React.FC = () => {
           assignedProgramId: !isStaff && newRole === 'athlete' && newProgramId ? newProgramId : undefined,
         }),
       });
+      const roleLabels: Record<string, string> = {
+        athlete: 'Atleta',
+        trainer: 'Coach',
+        staff: 'Recepción',
+        gym_admin: 'Administrador',
+      };
+      const createdRoleLabel = roleLabels[res.user.role || targetRole] || 'Usuario';
       setUsersList((prev) => [...prev, res.user]);
       setNewName('');
       setNewEmail('');
@@ -241,10 +258,12 @@ export const GymAdminDashboard: React.FC = () => {
       setNewEndDate(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
       setNewProgramId('');
       setShowCreateUserModal(false);
-      setNotice(`Usuario ${res.user.name} registrado en ${tenant?.brandName}.`);
+      setNotice(`${createdRoleLabel} "${res.user.name}" creado exitosamente.`);
       void loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo crear el usuario.');
+    } finally {
+      setCreatingUser(false);
     }
   };
 
@@ -607,9 +626,9 @@ export const GymAdminDashboard: React.FC = () => {
 
         <main className="flex-1 min-w-0 space-y-6">
           {notice && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200 flex items-center justify-between">
+            <div className="fixed top-4 right-4 z-[100] max-w-sm rounded-xl border border-emerald-500/50 bg-zinc-950/95 px-4 py-3 text-xs font-medium text-emerald-200 shadow-2xl backdrop-blur-md flex items-center justify-between gap-3">
               <span>{notice}</span>
-              <button type="button" onClick={() => setNotice('')} className="underline">Cerrar</button>
+              <button type="button" onClick={() => setNotice('')} className="text-emerald-300 underline shrink-0">Cerrar</button>
             </div>
           )}
           {error && (
@@ -1435,11 +1454,12 @@ export const GymAdminDashboard: React.FC = () => {
                             </button>
                             <button
                               type="submit"
-                              className="min-h-[42px] px-5 rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-1.5"
+                              disabled={creatingUser}
+                              className="min-h-[42px] px-5 rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
                               style={{ backgroundColor: 'var(--titan-primary)' }}
                             >
                               <Plus className="w-4 h-4" />
-                              <span>Crear usuario</span>
+                              <span>{creatingUser ? 'Creando...' : 'Crear usuario'}</span>
                             </button>
                           </div>
                         </form>
