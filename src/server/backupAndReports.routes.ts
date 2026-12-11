@@ -678,22 +678,30 @@ export function registerBackupAndReportsRoutes(
         });
       }
 
-      await prisma.auditLog.create({
-        data: {
-          id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-          tenantId,
-          userId: req.auth!.userId,
-          userEmail: req.auth!.email || 'admin@gym.local',
-          action: 'payment.deleted',
-          entity: 'payment',
-          entityId: payment.id,
-          metadata: {
-            athleteId: payment.userId,
-            amount: payment.amount,
-            currency: payment.currency,
+      try {
+        const actor = await prisma.user.findUnique({
+          where: { id: req.auth!.userId },
+          select: { email: true },
+        });
+        await prisma.auditLog.create({
+          data: {
+            id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+            tenantId,
+            userId: req.auth!.userId,
+            userEmail: actor?.email || 'admin@gym.local',
+            action: 'payment.deleted',
+            entity: 'payment',
+            entityId: payment.id,
+            metadata: {
+              athleteId: payment.userId,
+              amount: payment.amount,
+              currency: payment.currency,
+            },
           },
-        },
-      });
+        });
+      } catch (auditErr) {
+        console.error('[payment.deleted] auditLog warning:', auditErr);
+      }
 
       return res.json({ success: true, message: 'Pago eliminado y vigencia recalculada.' });
     }),
@@ -787,15 +795,26 @@ export function registerBackupAndReportsRoutes(
         },
       });
 
-      await appendAuditLog({
-        tenantId,
-        userId: req.auth!.userId,
-        userEmail: req.auth!.email || 'admin@gym.local',
-        action: 'PAYMENT_REGISTERED',
-        entity: 'Payment',
-        entityId: payment.id,
-        metadata: { athleteId: athlete.id, athleteName: athlete.name, amount: input.amount, method: input.method },
-      });
+      try {
+        const actor = await prisma.user.findUnique({
+          where: { id: req.auth!.userId },
+          select: { email: true },
+        });
+        await prisma.auditLog.create({
+          data: {
+            id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+            tenantId,
+            userId: req.auth!.userId,
+            userEmail: actor?.email || 'admin@gym.local',
+            action: 'PAYMENT_REGISTERED',
+            entity: 'Payment',
+            entityId: payment.id,
+            metadata: { athleteId: athlete.id, athleteName: athlete.name, amount: input.amount, method: input.method },
+          },
+        });
+      } catch (auditErr) {
+        console.error('[PAYMENT_REGISTERED] auditLog warning:', auditErr);
+      }
 
       return res.status(201).json({ success: true, message: 'Pago registrado y membresía activada.', payment });
     }),
