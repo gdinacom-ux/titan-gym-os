@@ -81,6 +81,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
       setMonthsCovered(1);
       setReference('');
       setNotes('');
+      setConfirmDuplicate(false);
       void loadHistory();
     }
   }, [athlete, plan, loadHistory]);

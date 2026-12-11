@@ -615,12 +615,21 @@ export function registerBackupAndReportsRoutes(
         ? await prisma.membershipPlan.findFirst({ where: { id: assignedPlanId, tenantId } })
         : null;
       const cycleDays = assignedPlan?.durationDays || 30;
-      const validUntil = new Date(Date.now() + input.monthsCovered * cycleDays * 86400000);
 
       let sub = await prisma.subscription.findFirst({
         where: { tenantId, userId: athlete.id },
         orderBy: { createdAt: 'desc' },
       });
+
+      const now = Date.now();
+      const profileEnd = typeof prof.endDate === 'string' ? Date.parse(prof.endDate) : NaN;
+      const subEnd = sub?.expiresAt ? new Date(sub.expiresAt).getTime() : NaN;
+      const currentExpiry = Math.max(
+        now,
+        Number.isFinite(profileEnd) ? profileEnd : 0,
+        Number.isFinite(subEnd) ? subEnd : 0,
+      );
+      const validUntil = new Date(currentExpiry + input.monthsCovered * cycleDays * 86400000);
 
       if (sub) {
         sub = await prisma.subscription.update({
@@ -640,6 +649,17 @@ export function registerBackupAndReportsRoutes(
           },
         });
       }
+
+      await prisma.user.update({
+        where: { id: athlete.id },
+        data: {
+          athleteProfile: {
+            ...prof,
+            status: 'active',
+            endDate: validUntil.toISOString().slice(0, 10),
+          },
+        },
+      });
 
       const payment = await prisma.payment.create({
         data: {

@@ -11,6 +11,8 @@ import {
   Lock,
   MessageSquare,
   Pencil,
+  Printer,
+  Receipt,
   Save,
   Trash2,
   Trophy,
@@ -208,7 +210,7 @@ export const AthleteApp: React.FC = () => {
 </head>
 <body>
   <div class="header">
-    <p class="title">${tenant?.name || 'Titan Gym'}</p>
+    <p class="title">${tenant?.brandName || 'Titan Gym'}</p>
     <p class="sub">Comprobante de Pago · #${p.id.slice(-10).toUpperCase()}</p>
   </div>
   <div class="row"><span>Atleta:</span><strong>${user.name}</strong></div>
@@ -219,7 +221,7 @@ export const AthleteApp: React.FC = () => {
   ${p.reference ? `<div class="row"><span>Referencia:</span><span>${p.reference}</span></div>` : ''}
   ${p.validUntil ? `<div class="row"><span>Vigencia hasta:</span><strong>${new Date(p.validUntil).toLocaleDateString('es-ES')}</strong></div>` : ''}
   <div class="total"><span>TOTAL PAGADO</span><span>${p.currency} ${p.amount.toFixed(2)}</span></div>
-  <p class="footer">Comprobante emitido digitalmente por ${tenant?.name || 'Titan Gym'}.</p>
+  <p class="footer">Comprobante emitido digitalmente por ${tenant?.brandName || 'Titan Gym'}.</p>
   <div style="text-align:center;margin-top:16px;">
     <button onclick="window.print()" style="padding:10px 18px;font-weight:bold;cursor:pointer;">Imprimir / Guardar PDF</button>
   </div>

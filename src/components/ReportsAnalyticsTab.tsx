@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useTitanStore } from '../store/useTitanStore';
+import { AthleteBillingModal } from './AthleteBillingModal';
 
 type ReportSubTab = 'cartera' | 'coaches' | 'ingresos' | 'asistencia';
 
@@ -682,82 +683,24 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
         </div>
       )}
 
-      {/* Modal rápido Registrar Pago */}
+      {/* Modal unificado de Cobros, Historial y Recibos */}
       {payingAthlete && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <form
-            onSubmit={(e) => void handleRegisterPayment(e)}
-            className="w-full max-w-md rounded-2xl border border-white/15 p-6 space-y-4"
-            style={{ backgroundColor: 'var(--titan-surface)' }}
-          >
-            <h3 className="text-lg font-bold text-white">Registrar Pago · {payingAthlete.name}</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Monto ({payingAthlete.currency})</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(Number(e.target.value))}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Meses cubiertos</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
-                  required
-                  value={payMonths}
-                  onChange={(e) => setPayMonths(Number(e.target.value))}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Método de pago</label>
-              <select
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
-                className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white"
-              >
-                <option value="efectivo">Efectivo</option>
-                <option value="transferencia">Transferencia</option>
-                <option value="tarjeta">Tarjeta</option>
-                <option value="otro">Otro</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Referencia / Comprobante (opcional)</label>
-              <input
-                type="text"
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-                placeholder="Ej. Transferencia #4821"
-                className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPayingAthlete(null)}
-                className="px-4 py-2 rounded-xl bg-white/10 text-xs font-semibold text-zinc-200"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={savingPay}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-950"
-                style={{ backgroundColor: 'var(--titan-primary)' }}
-              >
-                {savingPay ? 'Guardando...' : 'Confirmar Pago'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <AthleteBillingModal
+          athlete={{
+            id: payingAthlete.userId,
+            name: payingAthlete.name,
+            email: payingAthlete.email,
+            athleteProfile: {
+              membershipPlanId: payingAthlete.membershipPlanId,
+              endDate: payingAthlete.validUntil,
+            },
+          } as any}
+          plans={plans}
+          onClose={() => setPayingAthlete(null)}
+          onPaymentSuccess={() => {
+            void loadBilling();
+          }}
+        />
       )}
 
       {/* ==================================================================== */}
