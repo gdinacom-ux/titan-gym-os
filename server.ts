@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -2215,6 +2215,46 @@ async function startServer() {
     }),
   );
 
+  app.post(
+    '/api/athlete/check-in',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const tenantId = req.auth!.tenantId;
+      const userId = req.currentUser?.id || req.auth!.sub;
+      const member = await prisma.user.findFirst({ where: { id: userId, tenantId, active: true } });
+      if (!member) return sendError(res, 404, 'Atleta no encontrado o inactivo.');
+
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const existing = await prisma.checkIn.findFirst({
+        where: { tenantId, userId: member.id, checkedInAt: { gte: startOfDay } },
+      });
+      if (existing) {
+        return res.json({
+          success: true,
+          alreadyCheckedIn: true,
+          message: 'Ya registraste tu asistencia el día de hoy.',
+          checkIn: { ...existing, checkedInAt: existing.checkedInAt.toISOString() },
+        });
+      }
+
+      const created = await prisma.checkIn.create({
+        data: {
+          tenantId,
+          userId: member.id,
+          method: 'app',
+          notes: 'Check-in desde app atleta',
+        },
+      });
+
+      return res.status(201).json({
+        success: true,
+        alreadyCheckedIn: false,
+        message: 'Check-in registrado.',
+        checkIn: { ...created, checkedInAt: created.checkedInAt.toISOString() },
+      });
+    }),
+  );
   app.post(
     '/api/check-ins',
     requireAuth,

@@ -66,6 +66,63 @@ export const AthleteApp: React.FC = () => {
   );
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
+  const [checkedInToday, setCheckedInToday] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+
+  const handleAthleteCheckIn = async () => {
+    if (checkingIn || checkedInToday) return;
+    setCheckingIn(true);
+    try {
+      await apiFetch('/api/athlete/check-in', { method: 'POST', body: JSON.stringify({}) });
+      setCheckedInToday(true);
+      setActionNotice('¡Asistencia registrada! Tu check-in de hoy quedó guardado.');
+    } catch (err) {
+      setActionNotice(err instanceof Error ? err.message : 'No se pudo registrar el check-in.');
+    } finally {
+      setCheckingIn(false);
+    }
+  };
+
+  const personalRecords = React.useMemo(() => {
+    const prog = todayData?.program;
+    if (!prog || !logs.length) return [];
+    const prescriptionById = new Map<string, { exerciseId: string; weightKg: number; reps: string; sets: number }>();
+    for (const wk of prog.weeks || []) {
+      for (const day of wk.days || []) {
+        for (const pr of day.prescriptions || []) {
+          prescriptionById.set(pr.id, {
+            exerciseId: pr.exerciseId,
+            weightKg: Number(pr.weightKg) || 0,
+            reps: String(pr.reps || ''),
+            sets: Number(pr.sets) || 0,
+          });
+        }
+      }
+    }
+    const bestByExercise = new Map<
+      string,
+      { exerciseId: string; exerciseName: string; weightKg: number; reps: string; sets: number; date: string }
+    >();
+    for (const log of logs) {
+      for (const pid of log.completedPrescriptionIds || []) {
+        const meta = prescriptionById.get(pid);
+        if (!meta || meta.weightKg <= 0) continue;
+        const current = bestByExercise.get(meta.exerciseId);
+        if (!current || meta.weightKg > current.weightKg) {
+          const exObj = exerciseMap.get(meta.exerciseId);
+          bestByExercise.set(meta.exerciseId, {
+            exerciseId: meta.exerciseId,
+            exerciseName: exObj?.name || meta.exerciseId,
+            weightKg: meta.weightKg,
+            reps: meta.reps,
+            sets: meta.sets,
+            date: log.date,
+          });
+        }
+      }
+    }
+    return Array.from(bestByExercise.values()).sort((a, b) => b.weightKg - a.weightKg);
+  }, [todayData?.program, logs, exerciseMap]);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [gymPlans, setGymPlans] = useState<MembershipPlan[]>([]);
   const [myPayments, setMyPayments] = useState<
