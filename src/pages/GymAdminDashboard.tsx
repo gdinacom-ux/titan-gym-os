@@ -32,6 +32,8 @@ import { PasswordRequirements } from '../components/PasswordRequirements';
 import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
 import { AthleteBillingModal } from '../components/AthleteBillingModal';
+import { AthleteQuickSelect } from '../components/AthleteQuickSelect';
+import { sanitizePersonName, normalizeSearchText, blockInvalidNumberKeys } from '../lib/inputValidation';
 import { ResetPasswordModal, type ResetPasswordTarget } from '../components/ResetPasswordModal';
 import { validateStrongPassword } from '../lib/passwordPolicy';
 import { uploadImageFile } from '../lib/uploadImage';
@@ -178,11 +180,11 @@ export const GymAdminDashboard: React.FC = () => {
   const athletes = useMemo(() => usersList.filter((u) => u.role === 'athlete'), [usersList]);
 
   const filteredUsers = useMemo(() => {
-    const q = userSearch.trim().toLowerCase();
+    const q = normalizeSearchText(userSearch);
     return usersList.filter((u) => {
       if (u.role === 'gym_admin' && userRoleFilter !== 'all') return false;
       const roleOk = userRoleFilter === 'all' || u.role === userRoleFilter;
-      const qOk = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+      const qOk = !q || normalizeSearchText(u.name).includes(q) || normalizeSearchText(u.email).includes(q);
       return roleOk && qOk;
     });
   }, [usersList, userRoleFilter, userSearch]);
@@ -756,7 +758,7 @@ export const GymAdminDashboard: React.FC = () => {
                       <input
                         required
                         value={editUserName}
-                        onChange={(e) => setEditUserName(e.target.value)}
+                        onChange={(e) => setEditUserName(sanitizePersonName(e.target.value))}
                         className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
                       />
                     </div>
@@ -851,7 +853,7 @@ export const GymAdminDashboard: React.FC = () => {
                       <div>
                         <label className="block text-xs text-zinc-400 mb-1">Peso (kg)</label>
                         <input
-                          type="number"
+                          type="number" onKeyDown={(e) => blockInvalidNumberKeys(e, true)}
                           min={30}
                           max={300}
                           step="0.5"
@@ -1047,6 +1049,14 @@ export const GymAdminDashboard: React.FC = () => {
                             ))}
                           </select>
 
+                          <div className="min-w-[240px] flex-1 sm:flex-initial">
+                            <AthleteQuickSelect
+                              athletes={athletes}
+                              placeholder="Salto rápido a atleta (300+)..."
+                              actionLabel="Abrir ficha"
+                              onSelect={(ath) => openEditUser(ath)}
+                            />
+                          </div>
                           <div className="relative min-w-[210px] flex-1 sm:flex-initial">
                             <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
@@ -1374,7 +1384,7 @@ export const GymAdminDashboard: React.FC = () => {
                             </button>
                           </div>
 
-                          <input required placeholder="Nombre completo" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                          <input required placeholder="Nombre completo" value={newName} onChange={(e) => setNewName(sanitizePersonName(e.target.value))} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
                           <input required type="email" placeholder="Correo electrónico" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
                           <input required type="password" minLength={10} placeholder="Contraseña segura (10+ chars, Aa1!)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
                           {newPassword.length > 0 && <PasswordRequirements password={newPassword} />}
@@ -1609,7 +1619,7 @@ export const GymAdminDashboard: React.FC = () => {
                   <div>
                     <label className="block text-xs text-zinc-400 mb-1">Precio</label>
                     <input
-                      type="number"
+                      type="number" onKeyDown={(e) => blockInvalidNumberKeys(e, true)}
                       required
                       min={0}
                       step="1"
@@ -1660,7 +1670,7 @@ export const GymAdminDashboard: React.FC = () => {
                   <div>
                     <label className="block text-xs text-zinc-400 mb-1">Duración (días)</label>
                     <input
-                      type="number"
+                      type="number" onKeyDown={(e) => blockInvalidNumberKeys(e, true)}
                       min={1}
                       max={3650}
                       value={mPlanDurationDays}
@@ -1671,7 +1681,7 @@ export const GymAdminDashboard: React.FC = () => {
                   <div>
                     <label className="block text-xs text-zinc-400 mb-1">Sesiones / semana</label>
                     <input
-                      type="number"
+                      type="number" onKeyDown={(e) => blockInvalidNumberKeys(e, true)}
                       min={1}
                       max={14}
                       value={mPlanSessions}

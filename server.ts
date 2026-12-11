@@ -65,6 +65,7 @@ import {
   normalizeGrupoMuscular,
 } from './src/lib/muscleGroups.ts';
 
+const personNameRegex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]+$/;
 const strongPasswordSchema = z
   .string()
   .min(10, 'La contraseña debe tener al menos 10 caracteres.')
@@ -900,7 +901,7 @@ async function startServer() {
         primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color primario inválido.'),
         accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color acento inválido.'),
         typography: z.enum(['Barlow Condensed', 'Oswald', 'Outfit', 'Plus Jakarta Sans']),
-        adminName: z.string().trim().min(2, 'El nombre del administrador debe tener al menos 2 caracteres.').max(100),
+        adminName: z.string().trim().min(2, 'El nombre del administrador debe tener al menos 2 caracteres.').max(100).regex(personNameRegex, 'El nombre del administrador solo puede contener letras y espacios.'),
         adminEmail: z.string().trim().email('Ingresa un correo electrónico válido.'),
         adminPassword: strongPasswordSchema,
         startDate: z.string().optional(),
@@ -1661,7 +1662,7 @@ async function startServer() {
     requireRoles('gym_admin', 'staff'),
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
-        name: z.string().min(2).max(100),
+        name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres.').max(100).regex(personNameRegex, 'El nombre solo puede contener letras y espacios.'),
         email: z.string().email(),
         password: strongPasswordSchema,
         role: z.enum(['athlete', 'trainer', 'staff', 'gym_admin']),

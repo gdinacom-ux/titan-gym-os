@@ -26,6 +26,7 @@ import { ExercisePickerModal } from '../components/programs/ExercisePickerModal'
 import { ExerciseTechniqueModal } from '../components/programs/ExerciseTechniqueModal';
 import { ProgramBuilderModal } from '../components/programs/ProgramBuilderModal';
 import { useTitanStore } from '../store/useTitanStore';
+import { normalizeSearchText } from '../lib/inputValidation';
 import type { Exercise, Prescription, Program, ProgramDay, User, WorkoutLog } from '../types/titan';
 
 type TrainerTab = 'athletes' | 'programming' | 'programs' | 'exercises' | 'chat';
@@ -40,6 +41,7 @@ export const TrainerDashboard: React.FC = () => {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
   const [selectedAthlete, setSelectedAthlete] = useState<User | null>(null);
+  const [athleteQuery, setAthleteQuery] = useState('');
   const [privateNotes, setPrivateNotes] = useState('');
   const [athleteGoal, setAthleteGoal] = useState('');
   const [athleteInjuries, setAthleteInjuries] = useState('');
@@ -426,10 +428,39 @@ export const TrainerDashboard: React.FC = () => {
         {tab === 'athletes' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 space-y-3">
-              <h2 className="text-sm font-semibold text-zinc-400">
-                Atletas asignados ({athletes.length})
-              </h2>
-              {athletes.map((ath) => {
+              <div className="space-y-2">
+                <h2 className="text-sm font-semibold text-zinc-400">
+                  Atletas asignados ({athletes.length})
+                </h2>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={athleteQuery}
+                    onChange={(e) => setAthleteQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const q = normalizeSearchText(athleteQuery);
+                        const first = athletes.find((a) => !q || normalizeSearchText(a.name).includes(q) || normalizeSearchText(a.email).includes(q));
+                        if (first) {
+                          setSelectedAthlete(first);
+                          setPrivateNotes(first.athleteProfile?.privateCoachNotes || '');
+                          setAthleteGoal(first.athleteProfile?.goal || '');
+                          setAthleteInjuries(first.athleteProfile?.injuries || '');
+                        }
+                      }
+                    }}
+                    placeholder="Buscar atleta por nombre o correo..."
+                    className="w-full min-h-[38px] rounded-xl border border-white/10 bg-black/40 pl-9 pr-8 text-xs text-white placeholder:text-zinc-500"
+                  />
+                  {athleteQuery && (
+                    <button type="button" onClick={() => setAthleteQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {athletes.filter((ath) => { const q = normalizeSearchText(athleteQuery); return !q || normalizeSearchText(ath.name).includes(q) || normalizeSearchText(ath.email).includes(q); }).map((ath) => {
                 const athLogs = logs.filter((l) => l.athleteId === ath.id);
                 const highRpeStreak = athLogs.slice(0, 3).length === 3 && athLogs.slice(0, 3).every((l) => (l.rpe ?? 0) >= 9);
                 const active = selectedAthlete?.id === ath.id;
