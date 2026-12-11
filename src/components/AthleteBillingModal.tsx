@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useState } from 'react';
 import { CreditCard, Printer, Receipt, X } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { useTitanStore } from '../store/titanStore';
 import type { MembershipPlan, User } from '../types/titan';
 
 interface AthletePaymentRow {
@@ -44,6 +44,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
   onClose,
   onPaymentSaved,
 }) => {
+  const apiFetch = useTitanStore((s) => s.apiFetch);
   const [payments, setPayments] = useState<AthletePaymentRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
