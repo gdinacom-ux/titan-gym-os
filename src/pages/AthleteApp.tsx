@@ -27,7 +27,7 @@ import { WorkoutTimer } from '../components/WorkoutTimer';
 import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
 import { ExerciseTechniqueModal } from '../components/programs/ExerciseTechniqueModal';
 import { useTitanStore } from '../store/useTitanStore';
-import type { Exercise, Measurement, Prescription, Program, ProgramDay, User, WorkoutLog } from '../types/titan';
+import type { Exercise, Measurement, Prescription, Program, ProgramDay, User, WorkoutLog , MembershipPlan } from '../types/titan';
 
 type AthleteTab = 'hoy' | 'semana' | 'progreso' | 'coach' | 'perfil';
 
@@ -65,6 +65,7 @@ export const AthleteApp: React.FC = () => {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
+  const [gymPlans, setGymPlans] = useState<MembershipPlan[]>([]);
   const [leaderboard, setLeaderboard] = useState<{ enabled: boolean; entries: Array<{ athleteId: string; name: string; adherencePct: number; sessionsCompleted: number }> }>({
     enabled: false,
     entries: [],
@@ -115,12 +116,13 @@ export const AthleteApp: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     try {
-      const [todayRes, exRes, logsRes, msRes, lbRes] = await Promise.all([
+      const [todayRes, exRes, logsRes, msRes, lbRes, plansRes] = await Promise.all([
         apiFetch<TodayWorkoutResponse>('/api/workouts/today'),
         apiFetch<{ exercises: Exercise[] }>('/api/exercises'),
         apiFetch<{ logs: WorkoutLog[] }>('/api/workouts/logs'),
         apiFetch<{ measurements: Measurement[] }>('/api/measurements'),
         apiFetch<{ enabled: boolean; entries: Array<{ athleteId: string; name: string; adherencePct: number; sessionsCompleted: number }> }>('/api/leaderboard'),
+        apiFetch<{ plans?: MembershipPlan[]; membershipPlans?: MembershipPlan[] }>('/api/membership-plans').catch(() => ({ plans: [] })),
       ]);
       setTodayData(todayRes);
       cacheTodayWorkout(todayRes);
@@ -138,6 +140,7 @@ export const AthleteApp: React.FC = () => {
       setLogs(logsRes.logs);
       setMeasurements(msRes.measurements);
       setLeaderboard(lbRes);
+      setGymPlans(plansRes.plans || plansRes.membershipPlans || []);
     } catch {
       const [cachedToday, cachedEx, cachedLogs, cachedMs] = await Promise.all([
         getCachedAthleteSnapshot<TodayWorkoutResponse>('today_workout'),
@@ -397,48 +400,7 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: HOY */}
         {tab === 'hoy' && (
           <div className="space-y-6">
-            {(() => {
-              const expiresAt = user?.subscription?.expiresAt || user?.endDate;
-              const status = user?.athleteProfile?.membershipStatus || 'active';
-              const daysLeft = expiresAt
-                ? Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 86400000)
-                : null;
-              const isOverdue = status === 'overdue' || (daysLeft !== null && daysLeft < 0);
-              const isExpiringSoon = !isOverdue && daysLeft !== null && daysLeft <= 5;
-              if (!isOverdue && !isExpiringSoon) return null;
-              return (
-                <div
-                  className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
-                    isOverdue
-                      ? 'border-rose-500/40 bg-rose-950/30 text-rose-200'
-                      : 'border-amber-500/40 bg-amber-950/30 text-amber-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 text-xs sm:text-sm">
-                    <AlertTriangle className="w-5 h-5 shrink-0" />
-                    <div>
-                      <p className="font-bold">
-                        {isOverdue
-                          ? 'Tu membresía se encuentra vencida'
-                          : `Tu membresía vence ${daysLeft === 0 ? 'hoy' : `en ${daysLeft} día(s)`}`}
-                      </p>
-                      <p className="text-xs opacity-85">
-                        {expiresAt
-                          ? `Fecha de vencimiento: ${new Date(expiresAt).toLocaleDateString()}. Acércate a recepción para renovar sin interrumpir tu plan.`
-                          : 'Acércate a recepción para renovar tu membresía.'}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setTab('perfil')}
-                    className="min-h-[36px] px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white shrink-0"
-                  >
-                    Ver mi plan
-                  </button>
-                </div>
-              );
-            })()}
+            
             {(() => {
               const expiresAt = user?.subscription?.expiresAt || user?.endDate;
               const status = user?.athleteProfile?.membershipStatus || 'active';
