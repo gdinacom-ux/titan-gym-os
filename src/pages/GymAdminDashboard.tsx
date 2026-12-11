@@ -31,6 +31,7 @@ import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
 import { PasswordRequirements } from '../components/PasswordRequirements';
 import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
+import { AthleteBillingModal } from '../components/AthleteBillingModal';
 import { ResetPasswordModal, type ResetPasswordTarget } from '../components/ResetPasswordModal';
 import { validateStrongPassword } from '../lib/passwordPolicy';
 import { uploadImageFile } from '../lib/uploadImage';
@@ -79,6 +80,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [userPageSize, setUserPageSize] = useState(15);
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [billingAthlete, setBillingAthlete] = useState<User | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
   const [editUserRole, setEditUserRole] = useState<'athlete' | 'trainer' | 'staff' | 'gym_admin'>('athlete');
@@ -1200,6 +1202,18 @@ export const GymAdminDashboard: React.FC = () => {
                                           </button>
                                         )}
 
+                                        {u.role === 'athlete' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setBillingAthlete(u)}
+                                            title="Cobros, historial de pagos y recibos"
+                                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                                          >
+                                            <CreditCard className="w-3.5 h-3.5" />
+                                            <span>Cobros</span>
+                                          </button>
+                                        )}
+
                                         <button
                                           type="button"
                                           onClick={() => openEditUser(u)}
@@ -1888,6 +1902,17 @@ export const GymAdminDashboard: React.FC = () => {
           )}
         </main>
       </div>
+
+      <AthleteBillingModal
+        athlete={billingAthlete}
+        plan={membershipPlans.find((mp) => mp.id === billingAthlete?.athleteProfile?.membershipPlanId)}
+        gymName={tenant?.name || 'Titan Gym'}
+        onClose={() => setBillingAthlete(null)}
+        onPaymentSaved={(msg) => {
+          setNotice(msg);
+          void loadAll();
+        }}
+      />
 
       <ResetPasswordModal
         targetUser={resetPasswordTarget}

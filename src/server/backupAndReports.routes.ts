@@ -562,6 +562,33 @@ export function registerBackupAndReportsRoutes(
     }),
   );
 
+  app.get(
+    '/api/gym/payments/athlete/:userId',
+    requireAuth,
+    requireRoles('gym_admin', 'staff'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const tenantId = req.auth!.tenantId;
+      const userId = String(req.params.userId || '');
+      const athlete = await prisma.user.findFirst({
+        where: { id: userId, tenantId, role: 'athlete' },
+        select: { id: true, name: true, email: true, athleteProfile: true },
+      });
+      if (!athlete) {
+        return res.status(404).json({ success: false, message: 'Atleta no encontrado.' });
+      }
+      const payments = await prisma.payment.findMany({
+        where: { tenantId, userId },
+        include: {
+          subscription: {
+            include: { membershipPlan: { select: { id: true, name: true, durationDays: true } } },
+          },
+        },
+        orderBy: { paidAt: 'desc' },
+      });
+      return res.json({ success: true, athlete, payments });
+    }),
+  );
+
   app.post(
     '/api/gym/payments',
     requireAuth,
@@ -580,7 +607,12 @@ export function registerBackupAndReportsRoutes(
       }
 
       const prof = (athlete.athleteProfile || {}) as Record<string, unknown>;
-      const validUntil = new Date(Date.now() + input.monthsCovered * 30 * 86400000);
+      const assignedPlanId = typeof prof.membershipPlanId === 'string' ? prof.membershipPlanId : null;
+      const assignedPlan = assignedPlanId
+        ? await prisma.membershipPlan.findFirst({ where: { id: assignedPlanId, tenantId } })
+        : null;
+      const cycleDays = assignedPlan?.durationDays || 30;
+      const validUntil = new Date(Date.now() + input.monthsCovered * cycleDays * 86400000);
 
       let sub = await prisma.subscription.findFirst({
         where: { tenantId, userId: athlete.id },
