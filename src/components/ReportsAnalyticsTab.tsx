@@ -705,7 +705,7 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
           }
           onClose={() => setPayingAthlete(null)}
           onPaymentSaved={() => {
-            void loadBilling();
+            void fetchCartera();
           }}
         />
       )}
