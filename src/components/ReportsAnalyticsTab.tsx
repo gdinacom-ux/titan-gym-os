@@ -687,16 +687,28 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
       {payingAthlete && (
         <AthleteBillingModal
           athlete={{
-            id: payingAthlete.userId,
+            id: payingAthlete.athleteId,
             name: payingAthlete.name,
             email: payingAthlete.email,
-            athleteProfile: {
-              membershipPlanId: payingAthlete.membershipPlanId,
-              endDate: payingAthlete.validUntil,
-            },
+            role: 'athlete',
           } as any}
-          plans={plans}
+          plan={
+            payingAthlete.planName
+              ? ({
+                  id: 'plan-from-report',
+                  name: payingAthlete.planName,
+                  price: payingAthlete.planPrice || 50,
+                  currency: payingAthlete.currency || 'USD',
+                  durationDays: 30,
+                } as any)
+              : undefined
+          }
           onClose={() => setPayingAthlete(null)}
+          onPaymentSaved={() => {
+            void loadBilling();
+          }}
+        />
+      )}
           onPaymentSuccess={() => {
             void loadBilling();
           }}

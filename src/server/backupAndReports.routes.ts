@@ -592,6 +592,84 @@ export function registerBackupAndReportsRoutes(
     }),
   );
 
+  app.delete(
+    '/api/gym/payments/:paymentId',
+    requireAuth,
+    requireRoles('gym_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const tenantId = req.auth!.tenantId;
+      const paymentId = String(req.params.paymentId || '');
+
+      const payment = await prisma.payment.findFirst({
+        where: { id: paymentId, tenantId },
+      });
+      if (!payment) {
+        return res.status(404).json({ success: false, message: 'Pago no encontrado en este gimnasio.' });
+      }
+
+      await prisma.payment.delete({ where: { id: payment.id } });
+
+      // Recalcular vigencia según el último pago válido restante del atleta
+      const latestRemaining = await prisma.payment.findFirst({
+        where: { tenantId, userId: payment.userId, status: 'paid' },
+        orderBy: [{ validUntil: 'desc' }, { paidAt: 'desc' }],
+      });
+
+      const athlete = await prisma.user.findFirst({
+        where: { id: payment.userId, tenantId },
+      });
+
+      if (athlete) {
+        const prof = (athlete.athleteProfile || {}) as Record<string, unknown>;
+        const nextValidUntil = latestRemaining?.validUntil ? new Date(latestRemaining.validUntil) : null;
+        const isStillActive = Boolean(nextValidUntil && nextValidUntil.getTime() > Date.now());
+
+        const sub = await prisma.subscription.findFirst({
+          where: { tenantId, userId: athlete.id },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (sub) {
+          await prisma.subscription.update({
+            where: { id: sub.id },
+            data: {
+              status: isStillActive ? 'active' : 'expired',
+              expiresAt: nextValidUntil,
+            },
+          });
+        }
+
+        await prisma.user.update({
+          where: { id: athlete.id },
+          data: {
+            athleteProfile: {
+              ...prof,
+              status: isStillActive ? 'active' : 'inactive',
+              endDate: nextValidUntil ? nextValidUntil.toISOString().slice(0, 10) : null,
+            },
+          },
+        });
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+          tenantId,
+          actorUserId: req.auth!.userId,
+          action: 'payment.deleted',
+          entityType: 'payment',
+          entityId: payment.id,
+          details: {
+            athleteId: payment.userId,
+            amount: payment.amount,
+            currency: payment.currency,
+          },
+        },
+      });
+
+      return res.json({ success: true, message: 'Pago eliminado y vigencia recalculada.' });
+    }),
+  );
+
   app.post(
     '/api/gym/payments',
     requireAuth,

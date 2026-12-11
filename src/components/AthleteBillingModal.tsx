@@ -1,5 +1,5 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
-import { CreditCard, Printer, Receipt, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, CreditCard, Printer, Receipt, Trash2, X } from 'lucide-react';
 import { useTitanStore } from '../store/useTitanStore';
 import type { MembershipPlan, User } from '../types/titan';
 
@@ -24,10 +24,10 @@ interface AthletePaymentRow {
 
 interface AthleteBillingModalProps {
   athlete: User | null;
-  plan: MembershipPlan | undefined;
-  gymName: string;
+  plan?: MembershipPlan;
+  gymName?: string;
   onClose: () => void;
-  onPaymentSaved: (message: string) => void;
+  onPaymentSaved?: (message: string) => void;
 }
 
 const methodLabels: Record<string, string> = {
@@ -45,16 +45,13 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
   onPaymentSaved,
 }) => {
   const apiFetch = useTitanStore((s) => s.apiFetch);
+  const tenant = useTitanStore((s) => s.tenant);
+  const resolvedGymName = tenant?.brandName || gymName || 'Titan Gym';
+
   const [payments, setPayments] = useState<AthletePaymentRow[]>([]);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
-
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const sameDayPayments = payments.filter((p) => p.paidAt && p.paidAt.slice(0, 10) === todayStr);
-  const latestValidUntil = payments
-    .map((p) => (p.validUntil ? new Date(p.validUntil) : null))
-    .filter((d) => Boolean(d && !Number.isNaN(d.getTime())))
-    .sort((a, b) => b.getTime() - a.getTime())[0] || null;
-  const hasActiveFutureCoverage = Boolean(latestValidUntil && latestValidUntil.getTime() > Date.now());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +62,15 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
   const [monthsCovered, setMonthsCovered] = useState<number>(1);
   const [reference, setReference] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const sameDayPayments = payments.filter((p) => p.paidAt && p.paidAt.slice(0, 10) === todayStr);
+  const latestValidUntil =
+    payments
+      .map((p) => (p.validUntil ? new Date(p.validUntil) : null))
+      .filter((d): d is Date => Boolean(d && !Number.isNaN(d.getTime())))
+      .sort((a, b) => b.getTime() - a.getTime())[0] || null;
+  const hasActiveFutureCoverage = Boolean(latestValidUntil && latestValidUntil.getTime() > Date.now());
 
   const loadHistory = useCallback(async () => {
     if (!athlete) return;
@@ -80,20 +86,21 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [athlete]);
+  }, [athlete, apiFetch]);
 
   useEffect(() => {
     if (athlete) {
       setAmount(plan ? String(plan.price) : '');
-      setCurrency(plan?.currency || 'USD');
+      setCurrency(plan?.currency || tenant?.currency || 'USD');
       setMethod('efectivo');
       setMonthsCovered(1);
       setReference('');
       setNotes('');
       setConfirmDuplicate(false);
+      setConfirmDeleteId(null);
       void loadHistory();
     }
-  }, [athlete, plan, loadHistory]);
+  }, [athlete, plan, tenant?.currency, loadHistory]);
 
   if (!athlete) return null;
 
@@ -102,6 +109,11 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setError('Ingresa un monto válido mayor a 0.');
+      return;
+    }
+
+    if ((sameDayPayments.length > 0 || hasActiveFutureCoverage) && !confirmDuplicate) {
+      setConfirmDuplicate(true);
       return;
     }
 
@@ -121,13 +133,31 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
         }),
       });
       await loadHistory();
-      onPaymentSaved(res.message || 'Pago registrado y membresía renovada.');
+      onPaymentSaved?.(res.message || 'Pago registrado y membresía renovada.');
       setReference('');
       setNotes('');
+      setConfirmDuplicate(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al registrar el pago.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeletePayment = async (paymentId: string) => {
+    setDeletingId(paymentId);
+    setError(null);
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/gym/payments/${encodeURIComponent(paymentId)}`, {
+        method: 'DELETE',
+      });
+      setConfirmDeleteId(null);
+      await loadHistory();
+      onPaymentSaved?.(res.message || 'Pago eliminado.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el pago.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -153,7 +183,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
 </head>
 <body>
   <div class="header">
-    <p class="title">${gymName}</p>
+    <p class="title">${resolvedGymName}</p>
     <p class="sub">Comprobante de Pago · #${p.id.slice(-10).toUpperCase()}</p>
   </div>
   <div class="row"><span>Atleta:</span><strong>${athlete.name}</strong></div>
@@ -165,7 +195,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
   ${p.validUntil ? `<div class="row"><span>Vigencia hasta:</span><strong>${new Date(p.validUntil).toLocaleDateString('es-ES')}</strong></div>` : ''}
   ${p.notes ? `<div class="row"><span>Notas:</span><span>${p.notes}</span></div>` : ''}
   <div class="total"><span>TOTAL PAGADO</span><span>${p.currency} ${p.amount.toFixed(2)}</span></div>
-  <p class="footer">Gracias por entrenar con nosotros.</p>
+  <p class="footer">Gracias por entrenar con nosotros · ${resolvedGymName}</p>
   <div style="text-align:center;margin-top:16px;">
     <button onclick="window.print()" style="padding:10px 18px;font-weight:bold;cursor:pointer;">Imprimir / Guardar PDF</button>
   </div>
@@ -187,7 +217,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
               <CreditCard className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Cobros e Historial de Pagos</h3>
+              <h3 className="text-base font-bold text-white">Cobros e Historial de Pagos · {resolvedGymName}</h3>
               <p className="text-xs text-zinc-400">
                 {athlete.name} · {athlete.email}
                 {plan ? ` · Plan: ${plan.name} (${plan.durationDays || 30} días)` : ''}
@@ -214,6 +244,32 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
           <p className="text-xs font-bold uppercase tracking-wider text-zinc-300">
             Registrar nuevo cobro / renovar membresía
           </p>
+
+          {(sameDayPayments.length > 0 || hasActiveFutureCoverage) && (
+            <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-200 space-y-1">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-300">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>Control de cobros y vigencia</span>
+              </div>
+              {sameDayPayments.length > 0 && (
+                <p>
+                  • Este atleta ya tiene <strong>{sameDayPayments.length}</strong>{' '}
+                  {sameDayPayments.length === 1 ? 'pago registrado hoy' : 'pagos registrados hoy'}.
+                </p>
+              )}
+              {hasActiveFutureCoverage && latestValidUntil && (
+                <p>
+                  • Membresía vigente hasta <strong>{latestValidUntil.toLocaleDateString('es-ES')}</strong>. Si registras este abono, los nuevos días se sumarán a partir de esa fecha.
+                </p>
+              )}
+              {confirmDuplicate && (
+                <p className="font-bold text-amber-300 pt-1">
+                  Confirmación requerida: haz clic en &quot;Confirmar pago adicional&quot; para registrar este abono.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
             <label className="space-y-1">
               <span className="text-zinc-400">Monto ({currency})</span>
@@ -223,7 +279,10 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
                 min="0.01"
                 required
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setConfirmDuplicate(false);
+                }}
                 className="w-full min-h-[38px] rounded-lg border border-white/10 bg-zinc-950 px-3 text-white font-mono-tabular"
               />
             </label>
@@ -249,6 +308,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
                 onChange={(e) => {
                   const cycles = Number(e.target.value);
                   setMonthsCovered(cycles);
+                  setConfirmDuplicate(false);
                   if (plan) setAmount(String(Number((plan.price * cycles).toFixed(2))));
                 }}
                 className="w-full min-h-[38px] rounded-lg border border-white/10 bg-zinc-950 px-3 text-white"
@@ -285,9 +345,13 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
               type="submit"
               disabled={saving}
               className="min-h-[38px] px-5 rounded-xl font-semibold text-xs text-zinc-950 disabled:opacity-50"
-              style={{ backgroundColor: 'var(--titan-primary)' }}
+              style={{ backgroundColor: confirmDuplicate ? '#f59e0b' : 'var(--titan-primary)' }}
             >
-              {saving ? 'Registrando...' : 'Registrar pago y activar'}
+              {saving
+                ? 'Registrando...'
+                : confirmDuplicate
+                  ? 'Confirmar pago adicional'
+                  : 'Registrar pago y activar'}
             </button>
           </div>
         </form>
@@ -310,7 +374,7 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
                   <th className="py-2.5 px-3">Monto</th>
                   <th className="py-2.5 px-3">Método</th>
                   <th className="py-2.5 px-3">Vigencia hasta</th>
-                  <th className="py-2.5 px-3 text-right">Recibo</th>
+                  <th className="py-2.5 px-3 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
@@ -348,14 +412,45 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
                         {p.validUntil ? new Date(p.validUntil).toLocaleDateString('es-ES') : '—'}
                       </td>
                       <td className="py-2.5 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handlePrintReceipt(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>Recibo</span>
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handlePrintReceipt(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Recibo</span>
+                          </button>
+
+                          {confirmDeleteId === p.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={deletingId === p.id}
+                                onClick={() => void handleDeletePayment(p.id)}
+                                className="px-2 py-1 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-500 disabled:opacity-50"
+                              >
+                                {deletingId === p.id ? '...' : 'Confirmar'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 rounded-lg bg-white/10 text-zinc-300 hover:bg-white/20"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(p.id)}
+                              title="Eliminar pago erróneo"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
