@@ -1,3 +1,4 @@
+import webpush from 'web-push';
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
@@ -199,7 +200,45 @@ async function resolveExercisesForTenant(tenantId: string): Promise<Exercise[]> 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   await ensureDatabaseConnection();
-  const app = express();
+  const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+const vapidPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:soporte@titangym.io').trim();
+const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey);
+
+if (pushConfigured) {
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+}
+
+async function sendPushToUser(
+  userId: string,
+  payload: { title: string; body: string; url?: string; tag?: string },
+): Promise<void> {
+  if (!pushConfigured) return;
+  try {
+    const subs = await prisma.pushSubscription.findMany({ where: { userId } });
+    if (subs.length === 0) return;
+    await Promise.all(
+      subs.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            JSON.stringify(payload),
+          );
+        } catch (err: any) {
+          if (err?.statusCode === 404 || err?.statusCode === 410) {
+            await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+          }
+        }
+      }),
+    );
+  } catch (err) {
+    console.warn('[Push] Error enviando notificación:', err);
+  }
+}
+const app = express();
   app.set('trust proxy', 1);
 
   const server = http.createServer(app);
@@ -1922,6 +1961,82 @@ async function startServer() {
     }),
   );
 
+  app.get(
+    '/api/push/vapid-public-key',
+    requireAuth,
+    asyncHandler(async (_req: AuthedRequest, res) => {
+      res.json({ publicKey: vapidPublicKey, enabled: pushConfigured });
+    }),
+  );
+
+  app.post(
+    '/api/push/subscribe',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        endpoint: z.string().url().max(1000),
+        keys: z.object({
+          p256dh: z.string().min(10).max(500),
+          auth: z.string().min(6).max(500),
+        }),
+        userAgent: z.string().max(200).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Suscripción inválida.');
+
+      await prisma.pushSubscription.upsert({
+        where: { endpoint: parsed.data.endpoint },
+        create: {
+          tenantId: req.currentUser!.tenantId,
+          userId: req.currentUser!.id,
+          endpoint: parsed.data.endpoint,
+          p256dh: parsed.data.keys.p256dh,
+          auth: parsed.data.keys.auth,
+          userAgent: parsed.data.userAgent || null,
+        },
+        update: {
+          tenantId: req.currentUser!.tenantId,
+          userId: req.currentUser!.id,
+          p256dh: parsed.data.keys.p256dh,
+          auth: parsed.data.keys.auth,
+          userAgent: parsed.data.userAgent || null,
+        },
+      });
+
+      res.json({ ok: true });
+    }),
+  );
+
+  app.delete(
+    '/api/push/unsubscribe',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+      if (endpoint) {
+        await prisma.pushSubscription.deleteMany({
+          where: { userId: req.currentUser!.id, endpoint },
+        });
+      }
+      res.json({ ok: true });
+    }),
+  );
+
+  app.post(
+    '/api/push/test',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      if (!pushConfigured) {
+        return sendError(res, 503, 'Las llaves VAPID no están configuradas en el servidor.');
+      }
+      await sendPushToUser(req.currentUser!.id, {
+        title: 'TITAN GYM OS',
+        body: 'Notificaciones push activas en este dispositivo.',
+        url: req.currentUser!.role === 'athlete' ? '/athlete' : '/admin',
+        tag: 'titan-push-test',
+      });
+      res.json({ ok: true });
+    }),
+  );
   app.put(
     '/api/users/:id/program',
     requireAuth,

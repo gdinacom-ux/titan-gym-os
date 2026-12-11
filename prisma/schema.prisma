@@ -70,6 +70,7 @@ model User {
   subscriptions      Subscription[]
   payments           Payment[]
   checkIns           CheckIn[]
+  pushSubscriptions  PushSubscription[]
 
   @@index([tenantId, role, active])
 }
@@ -285,4 +286,18 @@ model AuditLog {
   timestamp DateTime @default(now())
 
   @@index([tenantId, timestamp])
+}
+model PushSubscription {
+  id        String   @id @default(uuid())
+  tenantId  String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([tenantId])
 }
