@@ -158,9 +158,10 @@ export const AthleteApp: React.FC = () => {
       setLeaderboard(lbRes);
       setGymPlans(plansRes.plans || plansRes.membershipPlans || []);
       if (user?.id) {
-        const payRes = await apiFetch<{ payments?: typeof myPayments }>(
-          `/api/gym/payments/athlete/${encodeURIComponent(user.id)}`,
-        ).catch(() => ({ payments: [] }));
+        const payRes = await apiFetch<{
+          athlete?: { athleteProfile?: Record<string, unknown> };
+          payments?: typeof myPayments;
+        }>('/api/athlete/payments');
         setMyPayments(payRes.payments || []);
       }
     } catch {

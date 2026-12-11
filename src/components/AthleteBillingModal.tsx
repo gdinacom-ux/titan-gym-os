@@ -155,6 +155,8 @@ export const AthleteBillingModal: React.FC<AthleteBillingModalProps> = ({
       await loadHistory();
       onPaymentSaved?.(res.message || 'Pago eliminado.');
     } catch (err) {
+      setConfirmDeleteId(null);
+      await loadHistory();
       setError(err instanceof Error ? err.message : 'No se pudo eliminar el pago.');
     } finally {
       setDeletingId(null);

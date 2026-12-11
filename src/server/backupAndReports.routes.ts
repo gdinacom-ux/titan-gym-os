@@ -563,6 +563,33 @@ export function registerBackupAndReportsRoutes(
   );
 
   app.get(
+    '/api/athlete/payments',
+    requireAuth,
+    requireRoles('athlete', 'gym_admin', 'staff', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const userId = req.auth!.userId;
+      const tenantId = req.auth!.tenantId;
+      const athlete = await prisma.user.findFirst({
+        where: { id: userId },
+        select: { id: true, name: true, email: true, tenantId: true, athleteProfile: true },
+      });
+      if (!athlete) {
+        return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
+      }
+      const payments = await prisma.payment.findMany({
+        where: { userId: athlete.id },
+        include: {
+          subscription: {
+            include: { membershipPlan: { select: { id: true, name: true, durationDays: true } } },
+          },
+        },
+        orderBy: { paidAt: 'desc' },
+      });
+      return res.json({ success: true, athlete, payments });
+    }),
+  );
+
+  app.get(
     '/api/gym/payments/athlete/:userId',
     requireAuth,
     requireRoles('gym_admin', 'staff', 'athlete'),
@@ -597,11 +624,12 @@ export function registerBackupAndReportsRoutes(
     requireAuth,
     requireRoles('gym_admin'),
     asyncHandler(async (req: AuthedRequest, res) => {
+      const rawId = req.params.paymentId;
+      const paymentId = Array.isArray(rawId) ? String(rawId[0] || '').trim() : String(rawId || '').trim();
       const tenantId = req.auth!.tenantId;
-      const paymentId = String(req.params.paymentId || '');
 
       const payment = await prisma.payment.findFirst({
-        where: { id: paymentId, tenantId },
+        where: req.auth!.role === 'super_admin' ? { id: paymentId } : { id: paymentId, tenantId },
       });
       if (!payment) {
         return res.status(404).json({ success: false, message: 'Pago no encontrado en este gimnasio.' });
