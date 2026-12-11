@@ -159,7 +159,7 @@ export const AthleteApp: React.FC = () => {
       setLogs(logsRes.logs);
       setMeasurements(msRes.measurements);
       setLeaderboard(lbRes);
-      setGymPlans(plansRes.plans || plansRes.membershipPlans || []);
+      setGymPlans((plansRes as { plans?: MembershipPlan[]; membershipPlans?: MembershipPlan[] }).plans || (plansRes as { membershipPlans?: MembershipPlan[] }).membershipPlans || []);
     } catch {
       const [cachedToday, cachedEx, cachedLogs, cachedMs] = await Promise.all([
         getCachedAthleteSnapshot<TodayWorkoutResponse>('today_workout'),
@@ -186,7 +186,7 @@ export const AthleteApp: React.FC = () => {
         let payRes = await apiFetch<{
           athlete?: { athleteProfile?: Record<string, unknown> };
           payments?: typeof myPayments;
-        }>(`/api/athlete/payments?userId=${encodeURIComponent(user.id)}&athleteName=${encodeURIComponent(user.name || '')}`).catch(() => null);
+        }>(`/api/athlete/payments?userId=${encodeURIComponent(user?.id || '')}&athleteName=${encodeURIComponent(user?.name || '')}`).catch(() => null);
 
         if ((!payRes || !payRes.payments || payRes.payments.length === 0) && user.id) {
           const fallbackRes = await apiFetch<{
@@ -1420,7 +1420,7 @@ export const AthleteApp: React.FC = () => {
                       btn.textContent = 'Buscando...';
                       btn.disabled = true;
                       try {
-                        const res = await apiFetch<{ payments?: typeof myPayments; athlete?: { id?: string; email?: string } }>(`/api/athlete/payments?userId=${encodeURIComponent(user.id)}&athleteName=${encodeURIComponent(user.name || '')}`);
+                        const res = await apiFetch<{ payments?: typeof myPayments; athlete?: { id?: string; email?: string } }>(`/api/athlete/payments?userId=${encodeURIComponent(user?.id || '')}&athleteName=${encodeURIComponent(user?.name || '')}`);
                         const list = res.payments || [];
                         setMyPayments(list);
                         if (list.length === 0) {

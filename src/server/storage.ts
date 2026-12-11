@@ -21,6 +21,7 @@ function getSupabaseAdmin(): SupabaseClient {
     }
   }
 });
+  return supabaseAdmin;
 }
 
 let ensureBucketPromise: Promise<void> | null = null;

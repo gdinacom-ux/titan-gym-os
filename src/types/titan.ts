@@ -32,8 +32,10 @@ export interface MembershipPlan {
   price: number;
   currency: 'USD' | 'EUR' | 'COP' | 'MXN';
   billingCycle: 'mensual' | 'trimestral' | 'semestral' | 'anual' | 'paquete';
+  durationDays?: number;
   sessionsPerWeek: number;
   benefits: string[];
+  features?: string[];
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -58,8 +60,10 @@ export interface TenantConfig {
 export interface Tenant {
   id: string;
   slug: string;
+  name?: string;
   brandName: string;
   shortName: string;
+  primaryColor?: string;
   logoUrl: string;
   faviconUrl: string;
   palette: TenantPalette;
@@ -109,6 +113,8 @@ export interface User {
   active: boolean;
   mustChangePassword?: boolean;
   assignedTrainerId?: string;
+  endDate?: string;
+  subscription?: { expiresAt?: string; planId?: string; status?: string };
   athleteProfile?: AthleteProfile;
   trainerProfile?: TrainerProfile;
   createdAt: string;

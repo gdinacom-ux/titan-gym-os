@@ -1,4 +1,4 @@
-﻿import type { Express, NextFunction, Request, Response } from 'express';
+import type { Express, NextFunction, Request, Response } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { createClient } from '@supabase/supabase-js';
@@ -581,7 +581,7 @@ export function registerBackupAndReportsRoutes(
         const previewTarget = await prisma.user.findFirst({
           where: {
             role: 'athlete',
-            name: { equals: requestedName, mode: 'insensitive' },
+            name: { equals: requestedName, mode: 'insensitive' as const },
           },
           select: { id: true },
         });
@@ -601,9 +601,9 @@ export function registerBackupAndReportsRoutes(
         where: {
           OR: [
             { id: athlete.id },
-            { email: { equals: athlete.email.trim(), mode: 'insensitive' } },
+            { email: { equals: athlete.email.trim(), mode: 'insensitive' as const } },
             ...(athlete.name
-              ? [{ name: { equals: athlete.name.trim(), mode: 'insensitive' }, tenantId: athlete.tenantId }]
+              ? [{ name: { equals: athlete.name.trim(), mode: 'insensitive' as const }, tenantId: athlete.tenantId }]
               : []),
           ],
         },

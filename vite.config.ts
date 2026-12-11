@@ -9,8 +9,6 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-      selfDestruct: true,
-      workbox: { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true },
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         includeAssets: [
@@ -51,6 +49,9 @@ export default defineConfig(() => {
           ]
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
         },
         devOptions: {

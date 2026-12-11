@@ -119,7 +119,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [mPlanName, setMPlanName] = useState('');
   const [mPlanPrice, setMPlanPrice] = useState(99);
   const [mPlanCurrency, setMPlanCurrency] = useState<'USD' | 'EUR' | 'COP' | 'MXN'>(tenant?.currency || 'USD');
-  const [mPlanCycle, setMPlanCycle] = useState<'mensual' | 'trimestral' | 'anual' | 'paquete'>('mensual');
+  const [mPlanCycle, setMPlanCycle] = useState<'mensual' | 'trimestral' | 'semestral' | 'anual' | 'paquete'>('mensual');
   const [mPlanDurationDays, setMPlanDurationDays] = useState(30);
   const [mPlanSessions, setMPlanSessions] = useState(4);
   const [mPlanDesc, setMPlanDesc] = useState('');

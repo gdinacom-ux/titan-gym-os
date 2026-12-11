@@ -150,7 +150,7 @@ function requireRoles(...roles: (Role | string)[]) {
     }
 
     // Normalizar alias: 'admin' y 'gym_admin' son equivalentes
-    const normalizedUserRole = currentRole === 'admin' ? 'gym_admin' : currentRole;
+    const normalizedUserRole = String(currentRole) === 'admin' ? 'gym_admin' : currentRole;
     const normalizedAllowed = roles.map((r) => (r === 'admin' ? 'gym_admin' : r));
 
     if (!normalizedAllowed.includes(normalizedUserRole)) {
@@ -903,6 +903,8 @@ async function startServer() {
         adminName: z.string().trim().min(2, 'El nombre del administrador debe tener al menos 2 caracteres.').max(100),
         adminEmail: z.string().trim().email('Ingresa un correo electrónico válido.'),
         adminPassword: strongPasswordSchema,
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
         plan: z.string().trim().min(2).max(40).default('pro'),
       });
 
@@ -990,8 +992,7 @@ async function startServer() {
             role: 'gym_admin',
             name: parsed.data.adminName.trim(),
             avatarUrl: '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
-            active: validEndDate ? validEndDate.getTime() >= Date.now() : true,
-          createdAt: validStartDate,
+            active: true,
             mustChangePassword: false,
             salt,
             passwordHash,
@@ -1332,6 +1333,7 @@ async function startServer() {
         name: z.string().trim().min(2).max(80),
         audience: z.string().trim().min(2).max(160),
         priceUsd: z.number().min(0).max(50000),
+        durationDays: z.number().int().positive().optional(),
         billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
         maxAthletes: z.number().int().min(10).max(10000).default(200),
         features: z.array(z.string().trim().min(1)).min(1),
@@ -1591,19 +1593,20 @@ async function startServer() {
       if (expiredSubs.length > 0) {
         const expiredSubIds = expiredSubs.map((s) => s.id);
         const expiredUserIds = [...new Set(expiredSubs.map((s) => s.userId))];
-        await prisma.$transaction([
-          prisma.subscription.updateMany({
-            where: { id: { in: expiredSubIds } },
-            data: { status: 'expired' },
-          }),
-          prisma.athleteProfile.updateMany({
-            where: {
-              userId: { in: expiredUserIds },
-              membershipStatus: 'active',
-            },
-            data: { membershipStatus: 'overdue' },
-          }),
-        ]);
+        await prisma.subscription.updateMany({
+          where: { id: { in: expiredSubIds } },
+          data: { status: 'expired' },
+        });
+        const expUsers = await prisma.user.findMany({ where: { id: { in: expiredUserIds } } });
+        for (const eu of expUsers) {
+          const ap = (eu.athleteProfile as Record<string, unknown> | null) || {};
+          if (ap.membershipStatus === 'active') {
+            await prisma.user.update({
+              where: { id: eu.id },
+              data: { athleteProfile: { ...ap, membershipStatus: 'overdue' } as Prisma.InputJsonValue },
+            });
+          }
+        }
         await appendAuditLog({
           tenantId: me.tenantId,
           userId: me.id,
@@ -1727,8 +1730,7 @@ async function startServer() {
             parsed.data.role === 'trainer'
               ? '/src/assets/images/avatar_coach_titan_1795133653182.jpg'
               : '/src/assets/images/exercise_barbell_squat_1795133652464.jpg',
-          active: validEndDate ? validEndDate.getTime() >= Date.now() : true,
-          createdAt: validStartDate,
+          active: true,
           mustChangePassword: false,
           assignedTrainerId: parsed.data.assignedTrainerId || null,
           athleteProfile: athleteProfile ? (athleteProfile as unknown as Prisma.InputJsonValue) : undefined,
@@ -3031,8 +3033,7 @@ async function startServer() {
             level: source.level || 'intermediate',
             durationWeeks: source.durationWeeks,
             goal: source.goal,
-            active: validEndDate ? validEndDate.getTime() >= Date.now() : true,
-          createdAt: validStartDate,
+            active: true,
             assignedAthleteIds: [],
             createdByTrainerId: req.currentUser!.id,
             weeks: clonedWeeks as unknown as Prisma.InputJsonValue,
