@@ -1461,6 +1461,7 @@ async function startServer() {
           price: parsed.data.price,
           currency: parsed.data.currency,
           billingCycle: parsed.data.billingCycle,
+          durationDays: parsed.data.durationDays,
           sessionsPerWeek: parsed.data.sessionsPerWeek,
           benefits: parsed.data.benefits,
           active: parsed.data.active,

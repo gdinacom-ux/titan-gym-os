@@ -604,6 +604,7 @@ export function mapPrismaMembershipPlan(row: {
   price: number;
   currency: string;
   billingCycle: string;
+  durationDays?: number | null;
   sessionsPerWeek: number;
   benefits: string[];
   active: boolean;
@@ -618,6 +619,7 @@ export function mapPrismaMembershipPlan(row: {
     price: row.price,
     currency: (row.currency as MembershipPlan['currency']) || 'USD',
     billingCycle: (row.billingCycle as MembershipPlan['billingCycle']) || 'mensual',
+    durationDays: row.durationDays ?? 30,
     sessionsPerWeek: row.sessionsPerWeek,
     benefits: Array.isArray(row.benefits) ? row.benefits : [],
     active: row.active,
