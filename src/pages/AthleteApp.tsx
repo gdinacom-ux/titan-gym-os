@@ -1074,6 +1074,76 @@ export const AthleteApp: React.FC = () => {
                 Cerrar sesión
               </button>
             </div>
+
+            <div
+              className="lg:col-span-2 rounded-2xl border border-white/10 p-6 space-y-4"
+              style={{ backgroundColor: 'var(--titan-surface)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-white">Mi Membresía y Planes Disponibles</h2>
+                  <p className="text-xs text-zinc-400">Detalle de tu plan activo, vencimiento y opciones de renovación en {tenant?.brandName}</p>
+                </div>
+                {(() => {
+                  const activePlan = gymPlans.find((p) => p.id === user?.athleteProfile?.membershipPlanId);
+                  const expiresAt = user?.subscription?.expiresAt || user?.endDate;
+                  const daysLeft = expiresAt ? Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 86400000) : null;
+                  return (
+                    <div className="rounded-xl border border-white/10 bg-black/40 px-4 py-2.5 text-xs">
+                      <span className="text-zinc-400">Plan actual: </span>
+                      <span className="font-semibold text-white">{activePlan?.name || 'Sin plan asignado'}</span>
+                      {activePlan && (
+                        <span className="text-zinc-400"> · {activePlan.durationDays || 30} días ({activePlan.billingCycle})</span>
+                      )}
+                      {expiresAt && (
+                        <span className={`ml-2 font-mono-tabular font-semibold ${(daysLeft ?? 0) < 0 ? 'text-rose-400' : (daysLeft ?? 0) <= 5 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                          · Vence: {new Date(expiresAt).toLocaleDateString()} ({(daysLeft ?? 0) >= 0 ? `${daysLeft}d restantes` : 'Vencido'})
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {gymPlans.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {gymPlans.map((plan) => {
+                    const isCurrent = plan.id === user?.athleteProfile?.membershipPlanId;
+                    return (
+                      <div
+                        key={plan.id}
+                        className={`rounded-xl border p-4 space-y-2 ${isCurrent ? 'border-amber-400/60 bg-amber-500/10' : 'border-white/10 bg-black/30'}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-bold text-sm text-white">{plan.name}</h3>
+                          {isCurrent && (
+                            <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                              Plan activo
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-mono-tabular text-lg font-extrabold text-white">
+                          {plan.currency} {plan.price}{' '}
+                          <span className="text-xs font-normal text-zinc-400">
+                            / {plan.billingCycle} ({plan.durationDays || 30}d) · {plan.sessionsPerWeek} ses./sem
+                          </span>
+                        </p>
+                        {plan.description && <p className="text-xs text-zinc-400">{plan.description}</p>}
+                        {plan.features && plan.features.length > 0 && (
+                          <ul className="space-y-1 pt-1 text-xs text-zinc-300">
+                            {plan.features.map((feat, idx) => (
+                              <li key={idx}>• {feat}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">Consulta en recepción los planes vigentes del gimnasio.</p>
+              )}
+            </div>
           </div>
         )}
       </main>

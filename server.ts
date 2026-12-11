@@ -1422,7 +1422,7 @@ async function startServer() {
   app.get(
     '/api/membership-plans',
     requireAuth,
-    requireRoles('gym_admin', 'staff', 'trainer'),
+    requireRoles('gym_admin', 'staff', 'trainer', 'athlete'),
     asyncHandler(async (req: AuthedRequest, res) => {
       const rows = await prisma.membershipPlan.findMany({
         where: { tenantId: req.auth!.tenantId },
@@ -1714,12 +1714,7 @@ async function startServer() {
               membershipPlanId: mPlan.id,
               status: validEndDate && validEndDate.getTime() < Date.now() ? 'expired' : 'active',
               startedAt: validStartDate,
-              expiresAt: validEndDate || (() => {
-                const cycle = (mPlan.billingCycle || '').toLowerCase();
-                const cycleMonths = cycle.includes('anual') ? 12 : cycle.includes('semestral') ? 6 : cycle.includes('trimestral') ? 3 : 1;
-                const totalMonths = parsed.data.monthsPaid || cycleMonths;
-                return new Date(validStartDate.getTime() + totalMonths * 30 * 86400000);
-              })(),
+              expiresAt: validEndDate || new Date(validStartDate.getTime() + (mPlan.durationDays || 30) * 86400000),
             },
           });
         }

@@ -1113,26 +1113,7 @@ export const GymAdminDashboard: React.FC = () => {
                       )}
                     </>
                   )}
-                  {(isStaff || newRole === 'athlete') && (
-                    <div>
-                      <label className="block text-[11px] text-zinc-400 mb-1">Duración / Meses pagados (base 30 días/mes)</label>
-                      <select
-                        value={newMonthsPaid}
-                        onChange={(e) => {
-                          const m = Number(e.target.value);
-                          setNewMonthsPaid(m);
-                          setNewEndDate(computeEndDate30(newStartDate, m));
-                        }}
-                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-white"
-                      >
-                        <option value={1}>1 mes (30 días)</option>
-                        <option value={2}>2 meses (60 días)</option>
-                        <option value={3}>3 meses — Trimestral (90 días)</option>
-                        <option value={6}>6 meses — Semestral (180 días)</option>
-                        <option value={12}>12 meses — Anual (360 días)</option>
-                      </select>
-                    </div>
-                  )}
+
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] text-zinc-400 mb-1">Fecha de inicio</label>
@@ -1151,7 +1132,7 @@ export const GymAdminDashboard: React.FC = () => {
                     </div>
                     <div>
                       <label className="block text-[11px] text-zinc-400 mb-1">
-                        {isStaff || newRole === 'athlete' ? `Vencimiento (${newMonthsPaid * 30}d)` : 'Fecha fin contrato (opc.)'}
+                        {isStaff || newRole === 'athlete' ? `Vencimiento (${getSelectedPlanDays(newPlanId)}d)` : 'Fecha fin contrato (opc.)'}
                       </label>
                       <input
                         type="date"
@@ -1338,13 +1319,23 @@ export const GymAdminDashboard: React.FC = () => {
                     <label className="block text-xs text-zinc-400 mb-1">Ciclo</label>
                     <select
                       value={mPlanCycle}
-                      onChange={(e) => setMPlanCycle(e.target.value as MembershipPlan['billingCycle'])}
+                      onChange={(e) => {
+                        const nextCycle = e.target.value as MembershipPlan['billingCycle'];
+                        setMPlanCycle(nextCycle);
+                        const suggestedDays =
+                          nextCycle === 'anual' ? 360 :
+                          nextCycle === 'semestral' ? 180 :
+                          nextCycle === 'trimestral' ? 90 :
+                          nextCycle === 'paquete' ? 15 : 30;
+                        setMPlanDurationDays(suggestedDays);
+                      }}
                       className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-sm text-white"
                     >
-                      <option value="mensual">Mensual</option>
-                      <option value="trimestral">Trimestral</option>
-                      <option value="anual">Anual</option>
-                      <option value="paquete">Paquete</option>
+                      <option value="mensual">Mensual (30d)</option>
+                      <option value="trimestral">Trimestral (90d)</option>
+                      <option value="semestral">Semestral (180d)</option>
+                      <option value="anual">Anual (360d)</option>
+                      <option value="paquete">Paquete / Personalizado</option>
                     </select>
                   </div>
                 </div>
