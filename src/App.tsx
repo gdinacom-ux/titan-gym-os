@@ -1,16 +1,33 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { AthleteApp } from './pages/AthleteApp';
-import { GymAdminDashboard } from './pages/GymAdminDashboard';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
-import { OnboardingPage } from './pages/OnboardingPage';
-import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
-import { TrainerDashboard } from './pages/TrainerDashboard';
 import { useTitanStore } from './store/useTitanStore';
+
+const OnboardingPage = lazy(() =>
+  import('./pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })),
+);
+const AthleteApp = lazy(() =>
+  import('./pages/AthleteApp').then((m) => ({ default: m.AthleteApp })),
+);
+const TrainerDashboard = lazy(() =>
+  import('./pages/TrainerDashboard').then((m) => ({ default: m.TrainerDashboard })),
+);
+const GymAdminDashboard = lazy(() =>
+  import('./pages/GymAdminDashboard').then((m) => ({ default: m.GymAdminDashboard })),
+);
+const SuperAdminDashboard = lazy(() =>
+  import('./pages/SuperAdminDashboard').then((m) => ({ default: m.SuperAdminDashboard })),
+);
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-screen bg-[#0A0B0E] text-zinc-300 flex items-center justify-center text-sm font-mono">
+    Cargando módulo...
+  </div>
+);
 
 function normalizeRole(role?: string | null): string {
   if (!role) return '';
@@ -78,7 +95,6 @@ const RoleRoute: React.FC<{ allowed: string[]; children: React.ReactNode }> = ({
 export function App() {
   const restoreSession = useTitanStore((s) => s.restoreSession);
   const user = useTitanStore((s) => s.user);
-  const loadingSession = useTitanStore((s) => s.loadingSession);
 
   useEffect(() => {
     void restoreSession();
@@ -87,45 +103,47 @@ export function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/onboarding" element={<OnboardingPage />} />
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/onboarding" element={<OnboardingPage />} />
 
-          <Route
-            path="/athlete/*"
-            element={
-              <RoleRoute allowed={['athlete', 'atleta']}>
-                <AthleteApp />
-              </RoleRoute>
-            }
-          />
-          <Route
-            path="/trainer/*"
-            element={
-              <RoleRoute allowed={['trainer', 'coach', 'gym_admin', 'admin']}>
-                <TrainerDashboard />
-              </RoleRoute>
-            }
-          />
-          <Route
-            path="/admin/*"
-            element={
-              <RoleRoute allowed={['gym_admin', 'admin', 'staff', 'recepcion']}>
-                <GymAdminDashboard />
-              </RoleRoute>
-            }
-          />
-          <Route
-            path="/super-admin/*"
-            element={
-              <RoleRoute allowed={['super_admin']}>
-                <SuperAdminDashboard />
-              </RoleRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route
+              path="/athlete/*"
+              element={
+                <RoleRoute allowed={['athlete', 'atleta']}>
+                  <AthleteApp />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/trainer/*"
+              element={
+                <RoleRoute allowed={['trainer', 'coach', 'gym_admin', 'admin']}>
+                  <TrainerDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <RoleRoute allowed={['gym_admin', 'admin', 'staff', 'recepcion']}>
+                  <GymAdminDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="/super-admin/*"
+              element={
+                <RoleRoute allowed={['super_admin']}>
+                  <SuperAdminDashboard />
+                </RoleRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
         <OfflineIndicator />
         {user ? <ForcePasswordChangeModal /> : null}
       </BrowserRouter>
