@@ -682,11 +682,12 @@ export function registerBackupAndReportsRoutes(
         data: {
           id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
           tenantId,
-          actorUserId: req.auth!.userId,
+          userId: req.auth!.userId,
+          userEmail: req.auth!.email || 'admin@gym.local',
           action: 'payment.deleted',
-          entityType: 'payment',
+          entity: 'payment',
           entityId: payment.id,
-          details: {
+          metadata: {
             athleteId: payment.userId,
             amount: payment.amount,
             currency: payment.currency,
