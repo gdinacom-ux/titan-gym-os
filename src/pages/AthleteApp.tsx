@@ -66,6 +66,20 @@ export const AthleteApp: React.FC = () => {
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [gymPlans, setGymPlans] = useState<MembershipPlan[]>([]);
+  const [myPayments, setMyPayments] = useState<
+    Array<{
+      id: string;
+      amount: number;
+      currency: string;
+      method: string;
+      status: string;
+      reference: string | null;
+      paidAt: string;
+      validUntil: string | null;
+      notes: string | null;
+      subscription?: { membershipPlan?: { id: string; name: string; durationDays: number } | null } | null;
+    }>
+  >([]);
   const [leaderboard, setLeaderboard] = useState<{ enabled: boolean; entries: Array<{ athleteId: string; name: string; adherencePct: number; sessionsCompleted: number }> }>({
     enabled: false,
     entries: [],
@@ -141,6 +155,12 @@ export const AthleteApp: React.FC = () => {
       setMeasurements(msRes.measurements);
       setLeaderboard(lbRes);
       setGymPlans(plansRes.plans || plansRes.membershipPlans || []);
+      if (user?.id) {
+        const payRes = await apiFetch<{ payments?: typeof myPayments }>(
+          `/api/gym/payments/athlete/${encodeURIComponent(user.id)}`,
+        ).catch(() => ({ payments: [] }));
+        setMyPayments(payRes.payments || []);
+      }
     } catch {
       const [cachedToday, cachedEx, cachedLogs, cachedMs] = await Promise.all([
         getCachedAthleteSnapshot<TodayWorkoutResponse>('today_workout'),
@@ -153,11 +173,61 @@ export const AthleteApp: React.FC = () => {
       if (cachedLogs) setLogs(cachedLogs);
       if (cachedMs) setMeasurements(cachedMs);
     }
-  }, [apiFetch, cacheTodayWorkout, cacheAthleteSnapshot, getCachedAthleteSnapshot]);
+  }, [apiFetch, user?.id, cacheTodayWorkout, cacheAthleteSnapshot, getCachedAthleteSnapshot]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll, lastProgramUpdateAt, lastOfflineSyncAt]);
+
+  const handlePrintMyReceipt = (p: (typeof myPayments)[number]) => {
+    if (!user) return;
+    const win = window.open('', '_blank', 'width=520,height=700');
+    if (!win) return;
+    const methodLabels: Record<string, string> = {
+      efectivo: 'Efectivo',
+      transferencia: 'Transferencia',
+      tarjeta: 'Tarjeta',
+      otro: 'Otro',
+    };
+    const planName = p.subscription?.membershipPlan?.name || 'Membresía';
+    const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Recibo ${p.id}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #111; padding: 28px; max-width: 440px; margin: 0 auto; }
+    .header { border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 18px; }
+    .title { font-size: 18px; font-weight: 700; margin: 0; }
+    .sub { font-size: 12px; color: #555; margin-top: 4px; }
+    .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed #ddd; font-size: 13px; }
+    .total { font-size: 18px; font-weight: 700; margin-top: 16px; padding: 12px; background: #f4f4f5; border-radius: 8px; display: flex; justify-content: space-between; }
+    .footer { margin-top: 24px; font-size: 11px; color: #666; text-align: center; }
+    @media print { button { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <p class="title">${tenant?.name || 'Titan Gym'}</p>
+    <p class="sub">Comprobante de Pago · #${p.id.slice(-10).toUpperCase()}</p>
+  </div>
+  <div class="row"><span>Atleta:</span><strong>${user.name}</strong></div>
+  <div class="row"><span>Correo:</span><span>${user.email}</span></div>
+  <div class="row"><span>Plan:</span><strong>${planName}</strong></div>
+  <div class="row"><span>Fecha de pago:</span><span>${new Date(p.paidAt).toLocaleString('es-ES')}</span></div>
+  <div class="row"><span>Método de pago:</span><span>${methodLabels[p.method] || p.method}</span></div>
+  ${p.reference ? `<div class="row"><span>Referencia:</span><span>${p.reference}</span></div>` : ''}
+  ${p.validUntil ? `<div class="row"><span>Vigencia hasta:</span><strong>${new Date(p.validUntil).toLocaleDateString('es-ES')}</strong></div>` : ''}
+  <div class="total"><span>TOTAL PAGADO</span><span>${p.currency} ${p.amount.toFixed(2)}</span></div>
+  <p class="footer">Comprobante emitido digitalmente por ${tenant?.name || 'Titan Gym'}.</p>
+  <div style="text-align:center;margin-top:16px;">
+    <button onclick="window.print()" style="padding:10px 18px;font-weight:bold;cursor:pointer;">Imprimir / Guardar PDF</button>
+  </div>
+</body>
+</html>`;
+    win.document.write(html);
+    win.document.close();
+  };
 
   const exerciseMap = useMemo(() => {
     const m = new Map<string, Exercise>();
@@ -1188,6 +1258,79 @@ export const AthleteApp: React.FC = () => {
                 </div>
               ) : (
                 <p className="text-xs text-zinc-400">Consulta en recepción los planes vigentes del gimnasio.</p>
+              )}
+            </div>
+
+            {/* Mis Pagos y Comprobantes */}
+            <div
+              className="rounded-2xl border border-white/10 p-5 space-y-4"
+              style={{ backgroundColor: 'var(--titan-surface)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-emerald-400" />
+                  <h3 className="text-sm font-bold text-white">Mis Pagos y Comprobantes</h3>
+                </div>
+                <span className="text-[11px] font-mono-tabular text-zinc-400">
+                  {myPayments.length} {myPayments.length === 1 ? 'registro' : 'registros'}
+                </span>
+              </div>
+
+              {myPayments.length === 0 ? (
+                <p className="text-xs text-zinc-400">
+                  Aún no tienes pagos registrados en tu cuenta. Cuando realices un abono en recepción aparecerá aquí con su recibo descargable.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {myPayments.map((p) => {
+                    const methodLabels: Record<string, string> = {
+                      efectivo: 'Efectivo',
+                      transferencia: 'Transferencia',
+                      tarjeta: 'Tarjeta',
+                      otro: 'Otro',
+                    };
+                    return (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border border-white/10 bg-black/25 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-white">
+                              {p.subscription?.membershipPlan?.name || 'Membresía'}
+                            </span>
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                              Pagado
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 font-mono-tabular">
+                            Fecha: {new Date(p.paidAt).toLocaleDateString('es-ES')} · {methodLabels[p.method] || p.method}
+                            {p.reference ? ` · Ref: ${p.reference}` : ''}
+                          </p>
+                          {p.validUntil && (
+                            <p className="text-[11px] text-zinc-300 font-mono-tabular">
+                              Vigencia hasta: <strong>{new Date(p.validUntil).toLocaleDateString('es-ES')}</strong>
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono-tabular text-sm font-extrabold text-emerald-300">
+                            {p.currency} {p.amount.toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handlePrintMyReceipt(p)}
+                            className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Recibo</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>
