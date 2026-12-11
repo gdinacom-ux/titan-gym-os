@@ -72,7 +72,7 @@ export const GymAdminDashboard: React.FC = () => {
 
   // Athletes & Staff filtering / editing
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'athlete' | 'trainer' | 'staff'>('all');
-  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'overdue' | 'paused'>('all');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'expiring' | 'overdue' | 'paused'>('all');
   const [userCoachFilter, setUserCoachFilter] = useState<string>('all');
   const [userSearch, setUserSearch] = useState('');
   const [userPage, setUserPage] = useState(1);
@@ -894,7 +894,14 @@ export const GymAdminDashboard: React.FC = () => {
                   if (userStatusFilter !== 'all') {
                     if (u.role !== 'athlete') return false;
                     const st = u.athleteProfile?.membershipStatus || 'active';
-                    if (st !== userStatusFilter) return false;
+                    if (userStatusFilter === 'expiring') {
+                      const exp = u.subscription?.expiresAt || u.endDate;
+                      if (!exp || st !== 'active') return false;
+                      const daysLeft = Math.ceil((new Date(exp).getTime() - Date.now()) / 86400000);
+                      if (daysLeft < 0 || daysLeft > 5) return false;
+                    } else if (st !== userStatusFilter) {
+                      return false;
+                    }
                   }
                   if (userCoachFilter !== 'all') {
                     if (u.assignedTrainerId !== userCoachFilter) return false;
@@ -1002,6 +1009,7 @@ export const GymAdminDashboard: React.FC = () => {
                           >
                             <option value="all">Estado: Todos</option>
                             <option value="active">Pago al día</option>
+                            <option value="expiring">Por vencer (≤5 días)</option>
                             <option value="overdue">Pago vencido</option>
                             <option value="paused">Pausado</option>
                           </select>
@@ -1104,10 +1112,31 @@ export const GymAdminDashboard: React.FC = () => {
                                           <p className="font-medium text-zinc-200">
                                             {userPlan ? `${userPlan.name} (${userPlan.currency} ${userPlan.price})` : 'Sin plan asignado'}
                                           </p>
-                                          <p className="text-[11px] font-mono-tabular text-zinc-400 mt-0.5">
-                                            {userPlan ? `${userPlan.durationDays || 30} días` : '—'}
-                                            {expiresRaw ? ` · Vence: ${new Date(expiresRaw).toLocaleDateString()}` : ''}
-                                          </p>
+                                          {(() => {
+                                            const daysLeft = expiresRaw
+                                              ? Math.ceil((new Date(expiresRaw).getTime() - Date.now()) / 86400000)
+                                              : null;
+                                            const expColor =
+                                              daysLeft === null
+                                                ? 'text-zinc-400'
+                                                : daysLeft < 0
+                                                  ? 'text-rose-400 font-semibold'
+                                                  : daysLeft <= 5
+                                                    ? 'text-amber-400 font-semibold'
+                                                    : 'text-zinc-400';
+                                            return (
+                                              <p className={`text-[11px] font-mono-tabular mt-0.5 ${expColor}`}>
+                                                {userPlan ? `${userPlan.durationDays || 30} días` : '—'}
+                                                {expiresRaw
+                                                  ? ` · Vence: ${new Date(expiresRaw).toLocaleDateString()}${
+                                                      daysLeft !== null && daysLeft >= 0 && daysLeft <= 5
+                                                        ? ` (${daysLeft}d)`
+                                                        : ''
+                                                    }`
+                                                  : ''}
+                                              </p>
+                                            );
+                                          })()}
                                         </div>
                                       ) : (
                                         <span className="text-zinc-500">Equipo interno</span>

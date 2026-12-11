@@ -1578,6 +1578,44 @@ async function startServer() {
         return sendError(res, 403, 'Usa /api/super-admin/users para gestión administrativa de cuentas.');
       }
 
+      const now = new Date();
+      const expiredSubs = await prisma.subscription.findMany({
+        where: {
+          tenantId: me.tenantId,
+          status: 'active',
+          expiresAt: { lt: now },
+        },
+        select: { id: true, userId: true },
+      });
+
+      if (expiredSubs.length > 0) {
+        const expiredSubIds = expiredSubs.map((s) => s.id);
+        const expiredUserIds = [...new Set(expiredSubs.map((s) => s.userId))];
+        await prisma.$transaction([
+          prisma.subscription.updateMany({
+            where: { id: { in: expiredSubIds } },
+            data: { status: 'expired' },
+          }),
+          prisma.athleteProfile.updateMany({
+            where: {
+              userId: { in: expiredUserIds },
+              membershipStatus: 'active',
+            },
+            data: { membershipStatus: 'overdue' },
+          }),
+        ]);
+        await appendAuditLog({
+          tenantId: me.tenantId,
+          userId: me.id,
+          userEmail: me.email,
+          action: 'AUTO_MEMBERSHIP_OVERDUE',
+          entity: 'Subscription',
+          entityId: expiredSubIds[0],
+          metadata: { expiredCount: expiredUserIds.length },
+          ip: getClientIp(req),
+        });
+      }
+
       const rows = await prisma.user.findMany({
         where: { tenantId: me.tenantId },
         orderBy: { createdAt: 'asc' },
