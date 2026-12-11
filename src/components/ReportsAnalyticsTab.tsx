@@ -709,11 +709,6 @@ export const ReportsAnalyticsTab: React.FC<{ isStaff?: boolean; onNotice?: (msg:
           }}
         />
       )}
-          onPaymentSuccess={() => {
-            void loadBilling();
-          }}
-        />
-      )}
 
       {/* ==================================================================== */}
       {/* 2. RENDIMIENTO DE COACHES                                            */}
