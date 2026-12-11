@@ -178,17 +178,29 @@ export const AthleteApp: React.FC = () => {
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
-    apiFetch<{
-      athlete?: { athleteProfile?: Record<string, unknown> };
-      payments?: typeof myPayments;
-    }>('/api/athlete/payments')
-      .then((payRes) => {
-        if (!active) return;
+    (async () => {
+      try {
+        let payRes = await apiFetch<{
+          athlete?: { athleteProfile?: Record<string, unknown> };
+          payments?: typeof myPayments;
+        }>('/api/athlete/payments').catch(() => null);
+
+        if ((!payRes || !payRes.payments || payRes.payments.length === 0) && user.id) {
+          const fallbackRes = await apiFetch<{
+            athlete?: { athleteProfile?: Record<string, unknown> };
+            payments?: typeof myPayments;
+          }>(`/api/gym/payments/athlete/${encodeURIComponent(user.id)}`).catch(() => null);
+          if (fallbackRes && Array.isArray(fallbackRes.payments)) {
+            payRes = fallbackRes;
+          }
+        }
+
+        if (!active || !payRes) return;
         setMyPayments(payRes.payments || []);
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error('[AthleteApp] Error cargando pagos:', err);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
