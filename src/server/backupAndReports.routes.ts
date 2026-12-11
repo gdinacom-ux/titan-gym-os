@@ -565,10 +565,13 @@ export function registerBackupAndReportsRoutes(
   app.get(
     '/api/gym/payments/athlete/:userId',
     requireAuth,
-    requireRoles('gym_admin', 'staff'),
+    requireRoles('gym_admin', 'staff', 'athlete'),
     asyncHandler(async (req: AuthedRequest, res) => {
       const tenantId = req.auth!.tenantId;
       const userId = String(req.params.userId || '');
+      if (req.auth!.role === 'athlete' && req.auth!.userId !== userId) {
+        return res.status(403).json({ success: false, message: 'No autorizado para ver pagos de otro atleta.' });
+      }
       const athlete = await prisma.user.findFirst({
         where: { id: userId, tenantId, role: 'athlete' },
         select: { id: true, name: true, email: true, athleteProfile: true },
