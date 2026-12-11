@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useState } from 'react';
 import { CreditCard, Printer, Receipt, X } from 'lucide-react';
-import { useTitanStore } from '../store/titanStore';
+import { useTitanStore } from '../store/useTitanStore';
 import type { MembershipPlan, User } from '../types/titan';
 
 interface AthletePaymentRow {
