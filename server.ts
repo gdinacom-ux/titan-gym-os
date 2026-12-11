@@ -1752,7 +1752,7 @@ async function startServer() {
               userId: createdRow.id,
               membershipPlanId: mPlan.id,
               status: validEndDate && validEndDate.getTime() < Date.now() ? 'expired' : 'active',
-              startedAt: validStartDate,
+              startsAt: validStartDate,
               expiresAt: validEndDate || new Date(validStartDate.getTime() + (mPlan.durationDays || 30) * 86400000),
             },
           });
