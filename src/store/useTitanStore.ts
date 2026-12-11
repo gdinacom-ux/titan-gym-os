@@ -270,6 +270,11 @@ export const useTitanStore = create<TitanState>((set, get) => ({
     const token = get().accessToken;
     const headers = new Headers(init.headers || {});
     if (token) headers.set('Authorization', `Bearer ${token}`);
+    const currentUser = get().user;
+    if (currentUser && currentUser.role === 'athlete') {
+      headers.set('X-Preview-Athlete-Id', currentUser.id);
+      if (currentUser.name) headers.set('X-Preview-Athlete-Name', encodeURIComponent(currentUser.name));
+    }
     if (init.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }

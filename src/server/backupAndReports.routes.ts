@@ -567,8 +567,13 @@ export function registerBackupAndReportsRoutes(
     requireAuth,
     requireRoles('athlete', 'gym_admin', 'staff', 'super_admin'),
     asyncHandler(async (req: AuthedRequest, res) => {
-      const requestedUserId = typeof req.query.userId === 'string' && req.query.userId.trim() ? req.query.userId.trim() : null;
-      const requestedName = typeof req.query.athleteName === 'string' && req.query.athleteName.trim() ? req.query.athleteName.trim() : null;
+      const headerAthleteId = typeof req.headers['x-preview-athlete-id'] === 'string' ? req.headers['x-preview-athlete-id'].trim() : '';
+      const headerAthleteNameRaw = typeof req.headers['x-preview-athlete-name'] === 'string' ? req.headers['x-preview-athlete-name'].trim() : '';
+      const headerAthleteName = headerAthleteNameRaw ? decodeURIComponent(headerAthleteNameRaw) : '';
+      const requestedUserId =
+        (typeof req.query.userId === 'string' && req.query.userId.trim() ? req.query.userId.trim() : null) ||
+        (headerAthleteId || null);
+      const requestedName = (typeof req.query.athleteName === 'string' && req.query.athleteName.trim() ? req.query.athleteName.trim() : null) || (headerAthleteName || null);
       const canPreviewOther = ['gym_admin', 'staff', 'super_admin'].includes(req.auth!.role);
 
       let userId = requestedUserId && canPreviewOther ? requestedUserId : req.auth!.userId;
