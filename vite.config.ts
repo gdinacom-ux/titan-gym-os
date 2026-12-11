@@ -9,6 +9,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
+      workbox: { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true },
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         includeAssets: [

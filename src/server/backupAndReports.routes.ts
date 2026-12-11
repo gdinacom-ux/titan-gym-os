@@ -577,7 +577,7 @@ export function registerBackupAndReportsRoutes(
         return res.status(404).json({ success: false, message: 'Usuario no encontrado.' });
       }
       const sameEmailUsers = await prisma.user.findMany({
-        where: { email: athlete.email, tenantId: athlete.tenantId },
+        where: { email: { equals: athlete.email, mode: 'insensitive' }, tenantId: athlete.tenantId },
         select: { id: true },
       });
       const candidateUserIds = Array.from(new Set([athlete.id, ...sameEmailUsers.map((u) => u.id)]));

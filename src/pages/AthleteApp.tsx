@@ -1298,9 +1298,22 @@ export const AthleteApp: React.FC = () => {
                   <Receipt className="w-4 h-4 text-emerald-400" />
                   <h3 className="text-sm font-bold text-white">Mis Pagos y Comprobantes</h3>
                 </div>
-                <span className="text-[11px] font-mono-tabular text-zinc-400">
-                  {myPayments.length} {myPayments.length === 1 ? 'registro' : 'registros'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      apiFetch<{ payments?: typeof myPayments }>('/api/athlete/payments')
+                        .then((res) => setMyPayments(res.payments || []))
+                        .catch((err) => alert(err instanceof Error ? err.message : 'Error al consultar pagos'));
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-white border border-white/10 transition-colors"
+                  >
+                    Actualizar
+                  </button>
+                  <span className="text-[11px] font-mono-tabular text-zinc-400">
+                    {myPayments.length} {myPayments.length === 1 ? 'registro' : 'registros'}
+                  </span>
+                </div>
               </div>
 
               {myPayments.length === 0 ? (
