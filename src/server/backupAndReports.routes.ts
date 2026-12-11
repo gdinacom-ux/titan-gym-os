@@ -576,8 +576,8 @@ export function registerBackupAndReportsRoutes(
       const requestedName = (typeof req.query.athleteName === 'string' && req.query.athleteName.trim() ? req.query.athleteName.trim() : null) || (headerAthleteName || null);
       const canPreviewOther = ['gym_admin', 'staff', 'super_admin'].includes(req.auth!.role);
 
-      let userId = requestedUserId && canPreviewOther ? requestedUserId : req.auth!.userId;
-      if (canPreviewOther && requestedName && userId === req.auth!.userId) {
+      let userId = requestedUserId && canPreviewOther ? requestedUserId : (req.currentUser?.id || req.auth!.sub);
+      if (canPreviewOther && requestedName && userId === (req.currentUser?.id || req.auth!.sub)) {
         const previewTarget = await prisma.user.findFirst({
           where: {
             role: 'athlete',
@@ -631,7 +631,7 @@ export function registerBackupAndReportsRoutes(
     asyncHandler(async (req: AuthedRequest, res) => {
       const tenantId = req.auth!.tenantId;
       const userId = String(req.params.userId || '');
-      if (req.auth!.role === 'athlete' && req.auth!.userId !== userId) {
+      if (req.auth!.role === 'athlete' && (req.currentUser?.id || req.auth!.sub) !== userId) {
         return res.status(403).json({ success: false, message: 'No autorizado para ver pagos de otro atleta.' });
       }
       const athlete = await prisma.user.findFirst({
@@ -715,14 +715,14 @@ export function registerBackupAndReportsRoutes(
 
       try {
         const actor = await prisma.user.findUnique({
-          where: { id: req.auth!.userId },
+          where: { id: (req.currentUser?.id || req.auth!.sub) },
           select: { email: true },
         });
         await prisma.auditLog.create({
           data: {
             id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
             tenantId,
-            userId: req.auth!.userId,
+            userId: (req.currentUser?.id || req.auth!.sub),
             userEmail: actor?.email || 'admin@gym.local',
             action: 'payment.deleted',
             entity: 'payment',
@@ -832,14 +832,14 @@ export function registerBackupAndReportsRoutes(
 
       try {
         const actor = await prisma.user.findUnique({
-          where: { id: req.auth!.userId },
+          where: { id: (req.currentUser?.id || req.auth!.sub) },
           select: { email: true },
         });
         await prisma.auditLog.create({
           data: {
             id: `aud-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
             tenantId,
-            userId: req.auth!.userId,
+            userId: (req.currentUser?.id || req.auth!.sub),
             userEmail: actor?.email || 'admin@gym.local',
             action: 'PAYMENT_REGISTERED',
             entity: 'Payment',
@@ -1048,4 +1048,5 @@ export function registerBackupAndReportsRoutes(
     }),
   );
 }
+
 
