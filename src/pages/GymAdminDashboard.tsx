@@ -72,7 +72,12 @@ export const GymAdminDashboard: React.FC = () => {
 
   // Athletes & Staff filtering / editing
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'athlete' | 'trainer' | 'staff'>('all');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'overdue' | 'paused'>('all');
+  const [userCoachFilter, setUserCoachFilter] = useState<string>('all');
   const [userSearch, setUserSearch] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [userPageSize, setUserPageSize] = useState(15);
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
@@ -233,6 +238,7 @@ export const GymAdminDashboard: React.FC = () => {
       setNewMonthsPaid(1);
       setNewEndDate(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
       setNewProgramId('');
+      setShowCreateUserModal(false);
       setNotice(`Usuario ${res.user.name} registrado en ${tenant?.brandName}.`);
       void loadAll();
     } catch (err) {
@@ -879,97 +885,464 @@ export const GymAdminDashboard: React.FC = () => {
                 </form>
               )}
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div
-                  className="lg:col-span-8 rounded-2xl border border-white/10 overflow-hidden"
-                  style={{ backgroundColor: 'var(--titan-surface)' }}
-                >
-                  <div className="p-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-1 p-1 rounded-xl bg-black/30">
-                      {(
-                        [
-                          { id: 'all', label: `Todos (${usersList.length})` },
-                          { id: 'athlete', label: `Atletas (${athletes.length})` },
-                          { id: 'trainer', label: `Coaches (${trainers.length})` },
-                          { id: 'staff', label: 'Recepción' },
-                        ] as const
-                      ).map((f) => (
+              {(() => {
+                const activeAthletesCount = athletes.filter((a) => (a.athleteProfile?.membershipStatus || 'active') === 'active').length;
+                const overdueAthletesCount = athletes.filter((a) => a.athleteProfile?.membershipStatus === 'overdue').length;
+                const staffAndCoachesCount = usersList.filter((u) => u.role === 'trainer' || u.role === 'staff' || u.role === 'gym_admin').length;
+
+                const directoryUsers = filteredUsers.filter((u) => {
+                  if (userStatusFilter !== 'all') {
+                    if (u.role !== 'athlete') return false;
+                    const st = u.athleteProfile?.membershipStatus || 'active';
+                    if (st !== userStatusFilter) return false;
+                  }
+                  if (userCoachFilter !== 'all') {
+                    if (u.assignedTrainerId !== userCoachFilter) return false;
+                  }
+                  return true;
+                });
+
+                const totalPages = Math.max(1, Math.ceil(directoryUsers.length / userPageSize));
+                const safePage = Math.min(userPage, totalPages);
+                const pageStart = (safePage - 1) * userPageSize;
+                const paginatedUsers = directoryUsers.slice(pageStart, pageStart + userPageSize);
+
+                return (
+                  <div className="space-y-4">
+                    {/* KPI Strip */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => { setUserRoleFilter('all'); setUserStatusFilter('all'); setUserPage(1); }}
+                        className="rounded-xl border border-white/10 p-3.5 text-left hover:border-white/25 transition-colors"
+                        style={{ backgroundColor: 'var(--titan-surface)' }}
+                      >
+                        <p className="text-[11px] uppercase tracking-wider text-zinc-400">Directorio Total</p>
+                        <p className="mt-1 font-mono-tabular text-2xl font-extrabold text-white">{usersList.length}</p>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">{athletes.length} atletas · {staffAndCoachesCount} equipo</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { setUserRoleFilter('athlete'); setUserStatusFilter('active'); setUserPage(1); }}
+                        className="rounded-xl border border-white/10 p-3.5 text-left hover:border-emerald-500/40 transition-colors"
+                        style={{ backgroundColor: 'var(--titan-surface)' }}
+                      >
+                        <p className="text-[11px] uppercase tracking-wider text-zinc-400">Atletas al día</p>
+                        <p className="mt-1 font-mono-tabular text-2xl font-extrabold text-emerald-400">{activeAthletesCount}</p>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">Membresía activa vigente</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { setUserRoleFilter('athlete'); setUserStatusFilter('overdue'); setUserPage(1); }}
+                        className="rounded-xl border border-white/10 p-3.5 text-left hover:border-rose-500/40 transition-colors"
+                        style={{ backgroundColor: 'var(--titan-surface)' }}
+                      >
+                        <p className="text-[11px] uppercase tracking-wider text-zinc-400">Pagos Vencidos</p>
+                        <p className="mt-1 font-mono-tabular text-2xl font-extrabold text-rose-400">{overdueAthletesCount}</p>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">Requieren gestión de cobro</p>
+                      </button>
+
+                      <div
+                        className="rounded-xl border border-white/10 p-3.5 flex flex-col justify-between"
+                        style={{ backgroundColor: 'var(--titan-surface)' }}
+                      >
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wider text-zinc-400">Alta Rápida</p>
+                          <p className="text-xs text-zinc-300 mt-1">Atletas, coaches o recepción</p>
+                        </div>
                         <button
-                          key={f.id}
                           type="button"
-                          onClick={() => setUserRoleFilter(f.id)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                            userRoleFilter === f.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white'
-                          }`}
+                          onClick={() => setShowCreateUserModal(true)}
+                          className="mt-2 w-full min-h-[38px] rounded-lg font-semibold text-xs text-zinc-950 flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95"
+                          style={{ backgroundColor: 'var(--titan-primary)' }}
                         >
-                          {f.label}
+                          <Plus className="w-4 h-4" />
+                          <span>Registrar miembro</span>
                         </button>
-                      ))}
+                      </div>
                     </div>
 
-                    <div className="relative min-w-[200px] flex-1 sm:flex-initial">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={userSearch}
-                        onChange={(e) => setUserSearch(e.target.value)}
-                        placeholder="Buscar nombre o correo..."
-                        className="w-full min-h-[38px] rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="divide-y divide-white/10">
-                    {filteredUsers.map((u) => (
-                      <div key={u.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="text-sm font-semibold text-white">{u.name}</p>
-                            <span className="text-[11px] font-mono-tabular text-zinc-400">
-                              · {roleLabels[u.role]} {!u.active ? '· Inactivo' : ''}
-                            </span>
-                          </div>
-                          <p className="text-xs text-zinc-400">{u.email}</p>
+                    {/* Main Directory Card */}
+                    <div
+                      className="rounded-2xl border border-white/10 overflow-hidden"
+                      style={{ backgroundColor: 'var(--titan-surface)' }}
+                    >
+                      {/* Filter Toolbar */}
+                      <div className="p-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-black/30">
+                          {(
+                            [
+                              { id: 'all', label: `Todos (${usersList.length})` },
+                              { id: 'athlete', label: `Atletas (${athletes.length})` },
+                              { id: 'trainer', label: `Coaches (${trainers.length})` },
+                              { id: 'staff', label: 'Recepción' },
+                            ] as const
+                          ).map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => { setUserRoleFilter(f.id); setUserPage(1); }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                userRoleFilter === f.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-white'
+                              }`}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          {u.role === 'athlete' && (
-                            <>
-                              <select
-                                aria-label={`Plan de ${u.name}`}
-                                value={u.athleteProfile?.membershipPlanId || ''}
-                                onChange={(e) => void handleAssignMembershipPlan(u.id, e.target.value)}
-                                className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200"
-                              >
-                                <option value="">Sin plan</option>
-                                {membershipPlans.map((mp) => (
-                                  <option key={mp.id} value={mp.id}>
-                                    {mp.name} ({mp.currency} {mp.price})
-                                  </option>
-                                ))}
-                              </select>
+                        <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+                          <select
+                            aria-label="Filtrar por estado"
+                            value={userStatusFilter}
+                            onChange={(e) => { setUserStatusFilter(e.target.value as typeof userStatusFilter); setUserPage(1); }}
+                            className="min-h-[38px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-zinc-200"
+                          >
+                            <option value="all">Estado: Todos</option>
+                            <option value="active">Pago al día</option>
+                            <option value="overdue">Pago vencido</option>
+                            <option value="paused">Pausado</option>
+                          </select>
 
-                              <select
-                                aria-label={`Coach de ${u.name}`}
-                                value={u.assignedTrainerId || ''}
-                                onChange={(e) => void handleAssignCoach(u.id, e.target.value)}
-                                className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200"
-                              >
-                                <option value="">Sin coach</option>
+                          <select
+                            aria-label="Filtrar por coach"
+                            value={userCoachFilter}
+                            onChange={(e) => { setUserCoachFilter(e.target.value); setUserPage(1); }}
+                            className="min-h-[38px] rounded-xl border border-white/10 bg-black/40 px-3 text-xs text-zinc-200"
+                          >
+                            <option value="all">Coach: Todos</option>
+                            {trainers.map((tr) => (
+                              <option key={tr.id} value={tr.id}>{tr.name}</option>
+                            ))}
+                          </select>
+
+                          <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+                            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={userSearch}
+                              onChange={(e) => { setUserSearch(e.target.value); setUserPage(1); }}
+                              placeholder="Buscar nombre o correo..."
+                              className="w-full min-h-[38px] rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 text-xs text-white"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Responsive Data Table */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-white/10 bg-black/25 text-[11px] uppercase tracking-wider text-zinc-400">
+                              <th className="py-3 px-4 font-semibold">Miembro</th>
+                              <th className="py-3 px-4 font-semibold">Plan & Vencimiento</th>
+                              <th className="py-3 px-4 font-semibold">Coach & Programa</th>
+                              <th className="py-3 px-4 font-semibold">Estado</th>
+                              <th className="py-3 px-4 font-semibold text-right">Acciones</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/10 text-xs">
+                            {paginatedUsers.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} className="py-10 px-4 text-center text-zinc-400">
+                                  No hay miembros que coincidan con los filtros seleccionados.
+                                </td>
+                              </tr>
+                            ) : (
+                              paginatedUsers.map((u) => {
+                                const userPlan = membershipPlans.find((mp) => mp.id === u.athleteProfile?.membershipPlanId);
+                                const userCoach = trainers.find((tr) => tr.id === u.assignedTrainerId);
+                                const assignedProgId = u.role === 'athlete' ? getAssignedProgramId(u.id) : '';
+                                const assignedProg = programs.find((pr) => pr.id === assignedProgId);
+                                const mStatus = u.athleteProfile?.membershipStatus || 'active';
+                                const expiresRaw = u.subscription?.expiresAt || u.endDate;
+                                const initials = (u.name || 'U')
+                                  .split(' ')
+                                  .slice(0, 2)
+                                  .map((w) => w[0]?.toUpperCase() || '')
+                                  .join('');
+
+                                return (
+                                  <tr key={u.id} className="hover:bg-white/[0.03] transition-colors">
+                                    {/* Miembro */}
+                                    <td className="py-3 px-4">
+                                      <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-full bg-white/10 border border-white/10 flex items-center justify-center font-bold text-xs text-white shrink-0">
+                                          {initials}
+                                        </div>
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-semibold text-sm text-white truncate">{u.name}</span>
+                                            <span
+                                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                                                u.role === 'athlete'
+                                                  ? 'bg-sky-500/15 text-sky-300'
+                                                  : u.role === 'trainer'
+                                                    ? 'bg-amber-500/15 text-amber-300'
+                                                    : 'bg-zinc-500/20 text-zinc-300'
+                                              }`}
+                                            >
+                                              {roleLabels[u.role]}
+                                            </span>
+                                            {!u.active && (
+                                              <span className="rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-300">
+                                                Inactivo
+                                              </span>
+                                            )}
+                                          </div>
+                                          <p className="text-zinc-400 truncate">{u.email}</p>
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    {/* Plan & Vencimiento */}
+                                    <td className="py-3 px-4">
+                                      {u.role === 'athlete' ? (
+                                        <div>
+                                          <p className="font-medium text-zinc-200">
+                                            {userPlan ? `${userPlan.name} (${userPlan.currency} ${userPlan.price})` : 'Sin plan asignado'}
+                                          </p>
+                                          <p className="text-[11px] font-mono-tabular text-zinc-400 mt-0.5">
+                                            {userPlan ? `${userPlan.durationDays || 30} días` : '—'}
+                                            {expiresRaw ? ` · Vence: ${new Date(expiresRaw).toLocaleDateString()}` : ''}
+                                          </p>
+                                        </div>
+                                      ) : (
+                                        <span className="text-zinc-500">Equipo interno</span>
+                                      )}
+                                    </td>
+
+                                    {/* Coach & Programa */}
+                                    <td className="py-3 px-4">
+                                      {u.role === 'athlete' ? (
+                                        <div>
+                                          <p className="text-zinc-200">{userCoach ? userCoach.name : 'Sin coach'}</p>
+                                          <p className="text-[11px] text-zinc-400 truncate max-w-[200px]">
+                                            {assignedProg ? assignedProg.name : 'Sin programa'}
+                                          </p>
+                                        </div>
+                                      ) : (
+                                        <span className="text-zinc-500">—</span>
+                                      )}
+                                    </td>
+
+                                    {/* Estado */}
+                                    <td className="py-3 px-4">
+                                      {u.role === 'athlete' ? (
+                                        <select
+                                          aria-label={`Estado de pago de ${u.name}`}
+                                          value={mStatus}
+                                          onChange={(e) =>
+                                            void handleMembershipChange(u.id, e.target.value as 'active' | 'overdue' | 'paused')
+                                          }
+                                          className={`min-h-[32px] rounded-full border px-3 text-[11px] font-semibold cursor-pointer ${
+                                            mStatus === 'active'
+                                              ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                                              : mStatus === 'overdue'
+                                                ? 'border-rose-500/30 bg-rose-500/15 text-rose-300'
+                                                : 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+                                          }`}
+                                        >
+                                          <option value="active" className="bg-zinc-900 text-white">Pago al día</option>
+                                          <option value="overdue" className="bg-zinc-900 text-white">Pago vencido</option>
+                                          <option value="paused" className="bg-zinc-900 text-white">Pausado</option>
+                                        </select>
+                                      ) : (
+                                        <span className="inline-flex items-center rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-zinc-300">
+                                          {u.active ? 'Activo' : 'Inactivo'}
+                                        </span>
+                                      )}
+                                    </td>
+
+                                    {/* Acciones */}
+                                    <td className="py-3 px-4 text-right">
+                                      <div className="inline-flex items-center justify-end gap-1.5">
+                                        {u.role === 'athlete' && !isStaff && (
+                                          <button
+                                            type="button"
+                                            onClick={() => void handleImpersonate(u.id)}
+                                            title="Ver app como atleta"
+                                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                                          >
+                                            <Eye className="w-3.5 h-3.5" />
+                                            <span className="hidden xl:inline">Vista atleta</span>
+                                          </button>
+                                        )}
+
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditUser(u)}
+                                          title="Editar miembro, plan, coach o programa"
+                                          className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                                        >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                          <span>Editar</span>
+                                        </button>
+
+                                        {!isStaff && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setResetPasswordTarget({
+                                                id: u.id,
+                                                name: u.name,
+                                                email: u.email,
+                                                role: u.role,
+                                              })
+                                            }
+                                            title="Restablecer contraseña"
+                                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                                          >
+                                            <KeyRound className="w-3.5 h-3.5" />
+                                            <span className="hidden 2xl:inline">Clave</span>
+                                          </button>
+                                        )}
+
+                                        {!isStaff && u.id !== user?.id && (
+                                          confirmDeleteUserId === u.id ? (
+                                            <div className="inline-flex items-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => void handleDeleteUser(u)}
+                                                className="min-h-[30px] px-2 rounded-lg bg-rose-500 font-semibold text-white"
+                                              >
+                                                Sí
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setConfirmDeleteUserId(null)}
+                                                className="min-h-[30px] px-2 rounded-lg border border-white/10 text-zinc-300"
+                                              >
+                                                No
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() => setConfirmDeleteUserId(u.id)}
+                                              aria-label={`Eliminar a ${u.name}`}
+                                              title="Eliminar usuario"
+                                              className="min-h-[32px] px-2 rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-white/5"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          )
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Pagination Footer */}
+                      <div className="px-4 py-3 border-t border-white/10 bg-black/20 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
+                        <div className="flex items-center gap-2">
+                          <span>
+                            Mostrando{' '}
+                            <strong className="text-white font-mono-tabular">
+                              {directoryUsers.length === 0 ? 0 : pageStart + 1}
+                            </strong>
+                            –
+                            <strong className="text-white font-mono-tabular">
+                              {Math.min(pageStart + userPageSize, directoryUsers.length)}
+                            </strong>{' '}
+                            de <strong className="text-white font-mono-tabular">{directoryUsers.length}</strong>
+                          </span>
+                          <select
+                            aria-label="Filas por página"
+                            value={userPageSize}
+                            onChange={(e) => { setUserPageSize(Number(e.target.value)); setUserPage(1); }}
+                            className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs text-zinc-200"
+                          >
+                            <option value={15}>15 / pág.</option>
+                            <option value={25}>25 / pág.</option>
+                            <option value={50}>50 / pág.</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                            className="min-h-[32px] px-3 rounded-lg border border-white/10 bg-white/5 text-zinc-200 disabled:opacity-40 hover:bg-white/10"
+                          >
+                            Anterior
+                          </button>
+                          <span className="px-2 font-mono-tabular text-zinc-300">
+                            Página {safePage} de {totalPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setUserPage((p) => Math.min(totalPages, p + 1))}
+                            className="min-h-[32px] px-3 rounded-lg border border-white/10 bg-white/5 text-zinc-200 disabled:opacity-40 hover:bg-white/10"
+                          >
+                            Siguiente
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Modal Registrar Miembro */}
+                    {showCreateUserModal && (
+                      <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                        <form
+                          onSubmit={handleCreateUser}
+                          className="w-full max-w-md rounded-2xl border border-white/15 p-6 space-y-3.5 shadow-2xl max-h-[90vh] overflow-y-auto"
+                          style={{ backgroundColor: 'var(--titan-surface)' }}
+                        >
+                          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                            <div>
+                              <h3 className="text-base font-bold text-white">Registrar nuevo miembro</h3>
+                              <p className="text-xs text-zinc-400">Crea acceso para atleta, coach o recepción</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowCreateUserModal(false)}
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <input required placeholder="Nombre completo" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                          <input required type="email" placeholder="Correo electrónico" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                          <input required type="password" minLength={10} placeholder="Contraseña segura (10+ chars, Aa1!)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                          {newPassword.length > 0 && <PasswordRequirements password={newPassword} />}
+                          {!isStaff && (
+                            <select value={newRole} onChange={(e) => setNewRole(e.target.value as typeof newRole)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                              <option value="athlete">Atleta</option>
+                              <option value="trainer">Trainer / Coach</option>
+                              <option value="staff">Recepción / Staff</option>
+                              <option value="gym_admin">Administrador (Gym Admin)</option>
+                            </select>
+                          )}
+                          {(isStaff || newRole === 'athlete') && (
+                            <>
+                              <select value={newCoachId} onChange={(e) => setNewCoachId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                                <option value="">Asignar coach (opcional)</option>
                                 {trainers.map((tr) => (
                                   <option key={tr.id} value={tr.id}>{tr.name}</option>
                                 ))}
                               </select>
-
+                              <select value={newPlanId} onChange={(e) => handlePlanSelection(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                                <option value="">Asignar plan de membresía (opcional)</option>
+                                {membershipPlans.filter((p) => p.active).map((mp) => (
+                                  <option key={mp.id} value={mp.id}>
+                                    {mp.name} ({mp.currency} {mp.price} · {mp.durationDays || 30} días)
+                                  </option>
+                                ))}
+                              </select>
                               {!isStaff && (
-                                <select
-                                  aria-label={`Programa asignado de ${u.name}`}
-                                  value={getAssignedProgramId(u.id)}
-                                  onChange={(e) => void handleAssignProgram(u.id, e.target.value)}
-                                  className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200 max-w-[200px]"
-                                  title="Programa de entrenamiento asignado"
-                                >
-                                  <option value="">Sin programa asignado</option>
+                                <select value={newProgramId} onChange={(e) => setNewProgramId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
+                                  <option value="">Asignar programa de entrenamiento (opcional)</option>
                                   {programs.map((prog) => (
                                     <option key={prog.id} value={prog.id}>
                                       {prog.name}
@@ -977,181 +1350,61 @@ export const GymAdminDashboard: React.FC = () => {
                                   ))}
                                 </select>
                               )}
-
-                              <select
-                                aria-label={`Estado de pago de ${u.name}`}
-                                value={u.athleteProfile?.membershipStatus || 'active'}
-                                onChange={(e) =>
-                                  void handleMembershipChange(u.id, e.target.value as 'active' | 'overdue' | 'paused')
-                                }
-                                className="min-h-[36px] rounded-lg border border-white/10 bg-black/40 px-2.5 text-xs text-zinc-200"
-                              >
-                                <option value="active">Pago al día</option>
-                                <option value="overdue">Pago vencido</option>
-                                <option value="paused">Pausado</option>
-                              </select>
-
-                              {!isStaff && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleImpersonate(u.id)}
-                                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-zinc-200 hover:bg-white/10"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  <span>Ver como atleta</span>
-                                </button>
-                              )}
                             </>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => openEditUser(u)}
-                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-white/10 bg-white/5 text-xs text-zinc-200 hover:bg-white/10"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            <span>Editar</span>
-                          </button>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[11px] text-zinc-400 mb-1">Fecha de inicio</label>
+                              <input
+                                type="date"
+                                value={newStartDate}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setNewStartDate(val);
+                                  if (isStaff || newRole === 'athlete') {
+                                    setNewEndDate(computeEndDateDays(val, getSelectedPlanDays(newPlanId)));
+                                  }
+                                }}
+                                className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-zinc-400 mb-1">
+                                {isStaff || newRole === 'athlete' ? `Vencimiento (${getSelectedPlanDays(newPlanId)}d)` : 'Fecha fin contrato (opc.)'}
+                              </label>
+                              <input
+                                type="date"
+                                value={newEndDate}
+                                onChange={(e) => setNewEndDate(e.target.value)}
+                                className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
+                              />
+                            </div>
+                          </div>
 
-                          {!isStaff && (
+                          <div className="flex items-center justify-end gap-2 pt-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                setResetPasswordTarget({
-                                  id: u.id,
-                                  name: u.name,
-                                  email: u.email,
-                                  role: u.role,
-                                })
-                              }
-                              title="Restablecer contraseña"
-                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+                              onClick={() => setShowCreateUserModal(false)}
+                              className="min-h-[42px] px-4 rounded-xl border border-white/10 text-xs font-medium text-zinc-300 hover:bg-white/5"
                             >
-                              <KeyRound className="w-3.5 h-3.5" />
-                              <span>Restablecer Contraseña</span>
+                              Cancelar
                             </button>
-                          )}
-
-                          {!isStaff && u.id !== user?.id && (
-                            confirmDeleteUserId === u.id ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteUser(u)}
-                                  className="min-h-[34px] px-2.5 rounded-lg bg-rose-500 text-xs font-semibold text-white"
-                                >
-                                  Confirmar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteUserId(null)}
-                                  className="min-h-[34px] px-2 rounded-lg border border-white/10 text-xs text-zinc-300"
-                                >
-                                  No
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteUserId(u.id)}
-                                aria-label={`Eliminar a ${u.name}`}
-                                className="min-h-[36px] px-2 rounded-lg text-xs text-zinc-400 hover:text-rose-300 hover:bg-white/5"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )
-                          )}
-                        </div>
+                            <button
+                              type="submit"
+                              className="min-h-[42px] px-5 rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-1.5"
+                              style={{ backgroundColor: 'var(--titan-primary)' }}
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>Crear usuario</span>
+                            </button>
+                          </div>
+                        </form>
                       </div>
-                    ))}
+                    )}
                   </div>
-                </div>
-
-                <form
-                  onSubmit={handleCreateUser}
-                  className="lg:col-span-4 rounded-2xl border border-white/10 p-5 space-y-3 h-fit"
-                  style={{ backgroundColor: 'var(--titan-surface)' }}
-                >
-                  <h3 className="text-sm font-bold text-white">Registrar miembro</h3>
-                  <input required placeholder="Nombre completo" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
-                  <input required type="email" placeholder="Correo electrónico" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
-                  <input required type="password" minLength={10} placeholder="Contraseña segura (10+ chars, Aa1!)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
-                  {newPassword.length > 0 && <PasswordRequirements password={newPassword} />}
-                  {!isStaff && (
-                    <select value={newRole} onChange={(e) => setNewRole(e.target.value as typeof newRole)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
-                      <option value="athlete">Atleta</option>
-                      <option value="trainer">Trainer / Coach</option>
-                      <option value="staff">Recepción / Staff</option>
-                      <option value="gym_admin">Administrador (Gym Admin)</option>
-                    </select>
-                  )}
-                  {(isStaff || newRole === 'athlete') && (
-                    <>
-                      <select value={newCoachId} onChange={(e) => setNewCoachId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
-                        <option value="">Asignar coach (opcional)</option>
-                        {trainers.map((tr) => (
-                          <option key={tr.id} value={tr.id}>{tr.name}</option>
-                        ))}
-                      </select>
-                      <select value={newPlanId} onChange={(e) => handlePlanSelection(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
-                        <option value="">Asignar plan de membresía (opcional)</option>
-                        {membershipPlans.filter((p) => p.active).map((mp) => (
-                          <option key={mp.id} value={mp.id}>
-                            {mp.name} ({mp.currency} {mp.price} · {mp.durationDays || 30} días)
-                          </option>
-                        ))}
-                      </select>
-                      {!isStaff && (
-                        <select value={newProgramId} onChange={(e) => setNewProgramId(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white">
-                          <option value="">Asignar programa de entrenamiento (opcional)</option>
-                          {programs.map((prog) => (
-                            <option key={prog.id} value={prog.id}>
-                              {prog.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] text-zinc-400 mb-1">Fecha de inicio</label>
-                      <input
-                        type="date"
-                        value={newStartDate}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setNewStartDate(val);
-                          if (isStaff || newRole === 'athlete') {
-                            setNewEndDate(computeEndDateDays(val, getSelectedPlanDays(newPlanId)));
-                          }
-                        }}
-                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-zinc-400 mb-1">
-                        {isStaff || newRole === 'athlete' ? `Vencimiento (${getSelectedPlanDays(newPlanId)}d)` : 'Fecha fin contrato (opc.)'}
-                      </label>
-                      <input
-                        type="date"
-                        value={newEndDate}
-                        onChange={(e) => setNewEndDate(e.target.value)}
-                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-2.5 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full min-h-[46px] rounded-xl font-semibold text-sm text-zinc-950 flex items-center justify-center gap-1.5"
-                    style={{ backgroundColor: 'var(--titan-primary)' }}
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Crear usuario</span>
-                  </button>
-                </form>
-              </div>
+                );
+              })()}
             </div>
           )}
 
