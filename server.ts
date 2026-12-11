@@ -1,4 +1,6 @@
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const webpush = require('web-push') as typeof import('web-push');
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
