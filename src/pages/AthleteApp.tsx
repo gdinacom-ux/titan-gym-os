@@ -157,13 +157,6 @@ export const AthleteApp: React.FC = () => {
       setMeasurements(msRes.measurements);
       setLeaderboard(lbRes);
       setGymPlans(plansRes.plans || plansRes.membershipPlans || []);
-      if (user?.id) {
-        const payRes = await apiFetch<{
-          athlete?: { athleteProfile?: Record<string, unknown> };
-          payments?: typeof myPayments;
-        }>('/api/athlete/payments');
-        setMyPayments(payRes.payments || []);
-      }
     } catch {
       const [cachedToday, cachedEx, cachedLogs, cachedMs] = await Promise.all([
         getCachedAthleteSnapshot<TodayWorkoutResponse>('today_workout'),
@@ -181,6 +174,25 @@ export const AthleteApp: React.FC = () => {
   useEffect(() => {
     void loadAll();
   }, [loadAll, lastProgramUpdateAt, lastOfflineSyncAt]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    apiFetch<{
+      athlete?: { athleteProfile?: Record<string, unknown> };
+      payments?: typeof myPayments;
+    }>('/api/athlete/payments')
+      .then((payRes) => {
+        if (!active) return;
+        setMyPayments(payRes.payments || []);
+      })
+      .catch((err) => {
+        console.error('[AthleteApp] Error cargando pagos:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiFetch, user?.id]);
 
   const handlePrintMyReceipt = (p: (typeof myPayments)[number]) => {
     if (!user) return;
