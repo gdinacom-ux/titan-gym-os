@@ -439,6 +439,48 @@ export const AthleteApp: React.FC = () => {
                 </div>
               );
             })()}
+            {(() => {
+              const expiresAt = user?.subscription?.expiresAt || user?.endDate;
+              const status = user?.athleteProfile?.membershipStatus || 'active';
+              const daysLeft = expiresAt
+                ? Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 86400000)
+                : null;
+              const isOverdue = status === 'overdue' || (daysLeft !== null && daysLeft < 0);
+              const isExpiringSoon = !isOverdue && daysLeft !== null && daysLeft <= 5;
+              if (!isOverdue && !isExpiringSoon) return null;
+              return (
+                <div
+                  className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
+                    isOverdue
+                      ? 'border-rose-500/40 bg-rose-950/30 text-rose-200'
+                      : 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 text-xs sm:text-sm">
+                    <AlertTriangle className="w-5 h-5 shrink-0" />
+                    <div>
+                      <p className="font-bold">
+                        {isOverdue
+                          ? 'Tu membresía se encuentra vencida'
+                          : `Tu membresía vence ${daysLeft === 0 ? 'hoy' : `en ${daysLeft} día(s)`}`}
+                      </p>
+                      <p className="text-xs opacity-85">
+                        {expiresAt
+                          ? `Fecha de vencimiento: ${new Date(expiresAt).toLocaleDateString()}. Acércate a recepción para renovar sin interrumpir tu plan.`
+                          : 'Acércate a recepción para renovar tu membresía.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('perfil')}
+                    className="min-h-[36px] px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white shrink-0"
+                  >
+                    Ver mi plan
+                  </button>
+                </div>
+              );
+            })()}
             {!focusedMode && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 <div
