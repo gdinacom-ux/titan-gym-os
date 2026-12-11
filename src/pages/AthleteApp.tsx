@@ -555,6 +555,32 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: HOY */}
         {tab === 'hoy' && (
           <div className="space-y-6">
+
+            <div
+              className="rounded-2xl border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3"
+              style={{ backgroundColor: 'var(--titan-surface)' }}
+            >
+              <div>
+                <p className="text-sm font-bold text-white">Asistencia al Gimnasio</p>
+                <p className="text-xs text-zinc-400">
+                  {checkedInToday
+                    ? 'Tu asistencia de hoy ya fue registrada correctamente.'
+                    : 'Marca tu llegada de hoy para mantener tu historial de asistencia al día.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAthleteCheckIn}
+                disabled={checkedInToday || checkingIn}
+                className="min-h-[40px] px-4 rounded-xl text-xs font-bold transition disabled:opacity-60 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: checkedInToday ? 'rgba(16, 185, 129, 0.2)' : 'var(--titan-primary)',
+                  color: checkedInToday ? '#6ee7b7' : '#09090b',
+                }}
+              >
+                {checkedInToday ? '✓ Asistencia registrada hoy' : checkingIn ? 'Registrando...' : 'Registrar asistencia hoy'}
+              </button>
+            </div>
             
             {(() => {
               const expiresAt = user?.subscription?.expiresAt || user?.endDate;
@@ -956,6 +982,36 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: PROGRESO */}
         {tab === 'progreso' && (
           <div className="space-y-6">
+
+            <div
+              className="rounded-2xl border border-white/10 p-5 space-y-3"
+              style={{ backgroundColor: 'var(--titan-surface)' }}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-white">Récords Personales (PRs)</h3>
+                  <p className="text-xs text-zinc-400">Mejores cargas registradas en tus entrenamientos completados</p>
+                </div>
+                <span className="font-mono-tabular text-xs text-zinc-400">{personalRecords.length} ejercicio(s)</span>
+              </div>
+              {personalRecords.length === 0 ? (
+                <p className="text-xs text-zinc-400">Completa series con peso asignado para visualizar tus récords aquí.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {personalRecords.slice(0, 6).map((pr) => (
+                    <div key={pr.exerciseId} className="rounded-xl border border-white/10 bg-black/25 p-3">
+                      <p className="text-xs font-semibold text-white truncate">{pr.exerciseName}</p>
+                      <p className="font-mono-tabular text-lg font-bold mt-1" style={{ color: 'var(--titan-primary)' }}>
+                        {pr.weightKg} kg
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {pr.sets} series × {pr.reps} reps · {new Date(pr.date).toLocaleDateString()}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <PerformanceChart
                 title="Evolución de Peso Corporal"
