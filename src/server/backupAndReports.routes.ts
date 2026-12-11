@@ -568,8 +568,22 @@ export function registerBackupAndReportsRoutes(
     requireRoles('athlete', 'gym_admin', 'staff', 'super_admin'),
     asyncHandler(async (req: AuthedRequest, res) => {
       const requestedUserId = typeof req.query.userId === 'string' && req.query.userId.trim() ? req.query.userId.trim() : null;
+      const requestedName = typeof req.query.athleteName === 'string' && req.query.athleteName.trim() ? req.query.athleteName.trim() : null;
       const canPreviewOther = ['gym_admin', 'staff', 'super_admin'].includes(req.auth!.role);
-      const userId = requestedUserId && canPreviewOther ? requestedUserId : req.auth!.userId;
+
+      let userId = requestedUserId && canPreviewOther ? requestedUserId : req.auth!.userId;
+      if (canPreviewOther && requestedName && userId === req.auth!.userId) {
+        const previewTarget = await prisma.user.findFirst({
+          where: {
+            role: 'athlete',
+            name: { equals: requestedName, mode: 'insensitive' },
+          },
+          select: { id: true },
+        });
+        if (previewTarget) {
+          userId = previewTarget.id;
+        }
+      }
       const tenantId = req.auth!.tenantId;
       const athlete = await prisma.user.findFirst({
         where: { id: userId },
