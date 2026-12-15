@@ -276,6 +276,8 @@ export const AthleteApp: React.FC = () => {
     return m;
   }, [exercises]);
 
+  const [completingPresencial, setCompletingPresencial] = useState(false);
+
   const handleAthleteCheckIn = async () => {
     if (checkingIn || checkedInToday) return;
     setCheckingIn(true);
@@ -287,6 +289,44 @@ export const AthleteApp: React.FC = () => {
       setStatusNotice(err instanceof Error ? err.message : 'No se pudo registrar el check-in.');
     } finally {
       setCheckingIn(false);
+    }
+  };
+
+  const handleCompletePresencialSession = async () => {
+    if (completingPresencial) return;
+    setCompletingPresencial(true);
+    try {
+      if (!checkedInToday) {
+        await apiFetch('/api/athlete/check-in', { method: 'POST', body: JSON.stringify({}) });
+        setCheckedInToday(true);
+      }
+      const allPrescriptionIds =
+        todayData?.todaySession?.prescriptions?.map((p) => p.id) || completedIds;
+      const res = await apiFetch<{ log: WorkoutLog; deloadRecommended: boolean }>('/api/workouts/log', {
+        method: 'POST',
+        body: JSON.stringify({
+          programId: todayData?.program?.id || null,
+          dayOfWeek: todayWeekDay,
+          completedExerciseIds: allPrescriptionIds,
+          rpe,
+          notes: sessionNotes.trim() || 'Entrenamiento presencial completado en gimnasio',
+          completed: true,
+        }),
+      });
+      setCompletedIds(allPrescriptionIds);
+      setTodayData((prev) =>
+        prev ? { ...prev, todayLog: res.log, deloadRecommended: res.deloadRecommended } : prev,
+      );
+      setLogs((prev) => [res.log, ...prev.filter((l) => l.id !== res.log.id)]);
+      setSessionDoneFeedback(true);
+      setTimeout(() => setSessionDoneFeedback(false), 3500);
+      setStatusNotice('¡Asistencia y rutina presencial registradas correctamente!');
+    } catch (err) {
+      setStatusNotice(
+        err instanceof Error ? err.message : 'No se pudo registrar la sesión presencial.',
+      );
+    } finally {
+      setCompletingPresencial(false);
     }
   };
 
@@ -643,6 +683,18 @@ export const AthleteApp: React.FC = () => {
                   }}
                 >
                   {checkedInToday ? '✓ Asistencia registrada hoy' : checkingIn ? 'Registrando...' : 'Registrar asistencia hoy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCompletePresencialSession()}
+                  disabled={completingPresencial || Boolean(todayData?.todayLog?.completed)}
+                  className="min-h-[40px] px-4 rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {todayData?.todayLog?.completed
+                    ? '✓ Rutina presencial completada'
+                    : completingPresencial
+                      ? 'Guardando sesión...'
+                      : '✓ Completar rutina presencial'}
                 </button>
               </div>
             </div>

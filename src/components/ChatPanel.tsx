@@ -300,16 +300,44 @@ export const ChatPanel: React.FC = () => {
         </button>
 
         <div className="pt-2 border-t border-white/10">
-          <p className="px-2 pb-1 text-[11px] font-semibold text-zinc-400">
-            Chat Directo (Horario del Gym)
-          </p>
+          <div className="px-2 pb-2 space-y-1.5">
+            <p className="text-[11px] font-semibold text-zinc-400">
+              Chat Directo (Horario del Gym)
+            </p>
+            {contacts.length > 0 && (
+              <input
+                type="search"
+                value={contactSearch}
+                onChange={(e) => setContactSearch(e.target.value)}
+                placeholder="Buscar por nombre o rol..."
+                className="w-full min-h-[34px] rounded-xl border border-white/10 bg-black/35 px-3 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/25"
+              />
+            )}
+          </div>
           {contacts.length === 0 ? (
             <p className="text-xs text-zinc-500 px-2 py-3">
               Sin contactos humanos disponibles todavía.
             </p>
-          ) : (
-            <div className="space-y-1">
-              {contacts.map((c) => {
+          ) : (() => {
+            const q = contactSearch.trim().toLowerCase();
+            const filteredContacts = q
+              ? contacts.filter(
+                  (c) =>
+                    c.user.name.toLowerCase().includes(q) ||
+                    c.user.email.toLowerCase().includes(q) ||
+                    c.user.role.toLowerCase().includes(q),
+                )
+              : contacts;
+            if (filteredContacts.length === 0) {
+              return (
+                <p className="text-xs text-zinc-500 px-2 py-3">
+                  No se encontraron contactos con "{contactSearch}".
+                </p>
+              );
+            }
+            return (
+              <div className="space-y-1">
+                {filteredContacts.map((c) => {
                 const active = mode === 'direct' && selectedPeer?.id === c.user.id;
                 return (
                   <button
@@ -341,8 +369,9 @@ export const ChatPanel: React.FC = () => {
                   </button>
                 );
               })}
-            </div>
-          )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

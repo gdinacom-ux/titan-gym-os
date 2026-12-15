@@ -191,7 +191,7 @@ export const GymAdminDashboard: React.FC = () => {
     return usersList.filter((u) => {
       if (u.role === 'gym_admin' && userRoleFilter !== 'all') return false;
       const roleOk = userRoleFilter === 'all' || u.role === userRoleFilter;
-      const qOk = !q || normalizeSearchText(u.name).includes(q) || normalizeSearchText(u.email).includes(q);
+      const qOk = !q || normalizeSearchText(u.name).includes(q) || normalizeSearchText(u.email).includes(q) || normalizeSearchText(u.athleteProfile?.phone || '').includes(q);
       return roleOk && qOk;
     });
   }, [usersList, userRoleFilter, userSearch]);
@@ -290,6 +290,7 @@ export const GymAdminDashboard: React.FC = () => {
     setEditUserGoal(u.athleteProfile?.goal || '');
     setEditUserInjuries(u.athleteProfile?.injuries || 'Ninguna');
     setEditUserWeight(u.athleteProfile?.weightKg || 75);
+    setEditUserPhone(u.athleteProfile?.phone || '');
     setEditUserActive(u.active);
     setError('');
   };
@@ -310,6 +311,7 @@ export const GymAdminDashboard: React.FC = () => {
       }
       if (editingUser.athleteProfile) {
         payload.membershipPlanId = editUserPlanId;
+        payload.phone = editUserPhone.trim();
         payload.membershipStatus = editUserStatus;
         payload.goal = editUserGoal;
         payload.injuries = editUserInjuries;
@@ -870,7 +872,17 @@ export const GymAdminDashboard: React.FC = () => {
                           className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
                         />
                       </div>
-                      <div className="sm:col-span-2">
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Celular / WhatsApp</label>
+                        <input
+                          type="tel"
+                          placeholder="Ej. +593991234567"
+                          value={editUserPhone}
+                          onChange={(e) => setEditUserPhone(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        />
+                      </div>
+                      <div>
                         <label className="block text-xs text-zinc-400 mb-1">Objetivo</label>
                         <input
                           value={editUserGoal}
@@ -1162,6 +1174,19 @@ export const GymAdminDashboard: React.FC = () => {
                                             )}
                                           </div>
                                           <p className="text-zinc-400 truncate">{u.email}</p>
+                                          {u.athleteProfile?.phone && (
+                                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-zinc-300">
+                                              <span>📱 {u.athleteProfile.phone}</span>
+                                              <a
+                                                href={`https://wa.me/${u.athleteProfile.phone.replace(/\D/g, '')}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 font-medium"
+                                              >
+                                                WhatsApp
+                                              </a>
+                                            </div>
+                                          )}
                                         </div>
                                       </div>
                                     </td>
