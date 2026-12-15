@@ -83,6 +83,7 @@ export interface Tenant {
 }
 
 export interface AthleteProfile {
+  phone?: string;
   age: number;
   weightKg: number;
   heightCm: number;
