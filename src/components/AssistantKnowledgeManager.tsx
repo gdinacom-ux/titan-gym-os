@@ -35,8 +35,8 @@ const DEFAULT_KB_CATEGORIES = ['Horarios', 'Promociones', 'Clases Grupales', 'Re
 
 export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps> = ({ onNotice }) => {
   const apiFetch = useTitanStore((s) => s.apiFetch);
-  const currentUser = useTitanStore((s) => s.currentUser);
-  const storageKey = `titan_kb_categories_${currentUser?.tenantId || 'default'}`;
+  const user = useTitanStore((s) => s.user);
+  const storageKey = `titan_kb_categories_${user?.tenantId || 'default'}`;
 
   const [expanded, setExpanded] = useState(false);
   const [items, setItems] = useState<KnowledgeItem[]>([]);
