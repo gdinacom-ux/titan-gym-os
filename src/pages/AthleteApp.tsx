@@ -27,6 +27,8 @@ import { ExerciseCard } from '../components/ExerciseCard';
 import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgressRing } from '../components/ProgressRing';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { AthleteConsistencyCard } from '../components/AthleteConsistencyCard';
+import { WorkoutShareCardModal } from '../components/WorkoutShareCardModal';
 import { WorkoutTimer } from '../components/WorkoutTimer';
 import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
 import { ExerciseTechniqueModal } from '../components/programs/ExerciseTechniqueModal';
@@ -98,6 +100,7 @@ export const AthleteApp: React.FC = () => {
   const [sessionNotes, setSessionNotes] = useState('');
   const [sessionDoneFeedback, setSessionDoneFeedback] = useState(false);
   const [activeTimer, setActiveTimer] = useState<{ seconds: number; name: string } | null>(null);
+  const [shareCardOpen, setShareCardOpen] = useState(false);
   const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
   const [selectedDayNum, setSelectedDayNum] = useState<number>(() => {
     const d = new Date().getDay();
@@ -698,10 +701,19 @@ export const AthleteApp: React.FC = () => {
                     </div>
                   )}
 
-                  {sessionDoneFeedback && (
-                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-3.5 flex items-center gap-3 text-emerald-200 text-sm font-medium">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                      <span>¡Sesión completada! Gran trabajo hoy, tu coach ya recibió tu RPE.</span>
+                  {(sessionDoneFeedback || todayData?.todayLog?.completed) && (
+                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-3.5 flex flex-wrap items-center justify-between gap-3 text-emerald-200 text-xs sm:text-sm font-medium">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                        <span>¡Sesión completada! Gran trabajo hoy.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShareCardOpen(true)}
+                        className="min-h-[36px] px-3 rounded-lg bg-emerald-400 text-zinc-950 font-bold text-xs hover:bg-emerald-300 transition-colors"
+                      >
+                        Compartir logro (PNG)
+                      </button>
                     </div>
                   )}
 
@@ -758,6 +770,8 @@ export const AthleteApp: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {!focusedMode && <AthleteConsistencyCard logs={logs} compact />}
 
             {/* Focused Execution View */}
             {(focusedMode || prescriptions.length > 0) && (
@@ -1020,6 +1034,7 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: PROGRESO */}
         {tab === 'progreso' && (
           <div className="space-y-6">
+            <AthleteConsistencyCard logs={logs} />
 
             <div
               className="rounded-2xl border border-white/10 p-5 space-y-3"
@@ -1541,6 +1556,24 @@ export const AthleteApp: React.FC = () => {
           </div>
         )}
       </main>
+
+      <WorkoutShareCardModal
+        open={shareCardOpen}
+        onClose={() => setShareCardOpen(false)}
+        tenant={tenant}
+        athleteName={user?.name || 'Atleta'}
+        sessionName={todayData?.todaySession?.sessionName || 'Entrenamiento del día'}
+        date={todayData?.date || new Date().toISOString().slice(0, 10)}
+        completedExercises={doneCount}
+        totalExercises={totalEx}
+        rpe={rpe}
+        totalSessionsCompleted={(logs || []).filter((l) => l.completed).length}
+        topPrLabel={
+          personalRecords[0]
+            ? `PR ${personalRecords[0].exerciseName}: ${personalRecords[0].weightKg} kg`
+            : null
+        }
+      />
 
       {/* Mobile Bottom Thumb-Zone Navigation (<=15% viewport height) */}
       <nav
