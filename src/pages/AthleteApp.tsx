@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Pencil,
   Printer,
+  QrCode,
   Receipt,
   Save,
   Trash2,
@@ -28,6 +29,7 @@ import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgressRing } from '../components/ProgressRing';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { AthleteConsistencyCard } from '../components/AthleteConsistencyCard';
+import { AthleteDigitalPassModal } from '../components/AthleteDigitalPassModal';
 import { WorkoutShareCardModal } from '../components/WorkoutShareCardModal';
 import { WorkoutTimer } from '../components/WorkoutTimer';
 import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
@@ -101,6 +103,7 @@ export const AthleteApp: React.FC = () => {
   const [sessionDoneFeedback, setSessionDoneFeedback] = useState(false);
   const [activeTimer, setActiveTimer] = useState<{ seconds: number; name: string } | null>(null);
   const [shareCardOpen, setShareCardOpen] = useState(false);
+  const [digitalPassOpen, setDigitalPassOpen] = useState(false);
   const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
   const [selectedDayNum, setSelectedDayNum] = useState<number>(() => {
     const d = new Date().getDay();
@@ -608,18 +611,28 @@ export const AthleteApp: React.FC = () => {
                     : 'Marca tu llegada de hoy para mantener tu historial de asistencia al día.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleAthleteCheckIn}
-                disabled={checkedInToday || checkingIn}
-                className="min-h-[40px] px-4 rounded-xl text-xs font-bold transition disabled:opacity-60 disabled:cursor-not-allowed"
-                style={{
-                  backgroundColor: checkedInToday ? 'rgba(16, 185, 129, 0.2)' : 'var(--titan-primary)',
-                  color: checkedInToday ? '#6ee7b7' : '#09090b',
-                }}
-              >
-                {checkedInToday ? '✓ Asistencia registrada hoy' : checkingIn ? 'Registrando...' : 'Registrar asistencia hoy'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDigitalPassOpen(true)}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <QrCode className="w-4 h-4" style={{ color: 'var(--titan-primary)' }} />
+                  <span>Mi Carnet QR</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAthleteCheckIn}
+                  disabled={checkedInToday || checkingIn}
+                  className="min-h-[40px] px-4 rounded-xl text-xs font-bold transition disabled:opacity-60 disabled:cursor-not-allowed"
+                  style={{
+                    backgroundColor: checkedInToday ? 'rgba(16, 185, 129, 0.2)' : 'var(--titan-primary)',
+                    color: checkedInToday ? '#6ee7b7' : '#09090b',
+                  }}
+                >
+                  {checkedInToday ? '✓ Asistencia registrada hoy' : checkingIn ? 'Registrando...' : 'Registrar asistencia hoy'}
+                </button>
+              </div>
             </div>
             
             {(() => {
@@ -1556,6 +1569,18 @@ export const AthleteApp: React.FC = () => {
           </div>
         )}
       </main>
+
+      {user && (
+        <AthleteDigitalPassModal
+          open={digitalPassOpen}
+          onClose={() => setDigitalPassOpen(false)}
+          user={user}
+          tenant={tenant}
+          gymPlans={gymPlans}
+          checkedInToday={checkedInToday}
+          onQuickCheckIn={() => void handleAthleteCheckIn()}
+        />
+      )}
 
       <WorkoutShareCardModal
         open={shareCardOpen}
