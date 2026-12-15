@@ -276,7 +276,7 @@ const app = express();
   const audioUploadJsonParser = express.json({ limit: '22mb' });
   const LARGE_UPLOAD_PATHS = new Set(['/api/uploads/image', '/api/exercises/bulk-item', '/api/audio-tracks/upload', '/api/assistant/knowledge']);
   app.use((req, res, next) => {
-    if (LARGE_UPLOAD_PATHS.has(req.path)) {
+    if (LARGE_UPLOAD_PATHS.has(req.path) || req.path.startsWith('/api/assistant/knowledge/')) {
       return next();
     }
     return defaultJsonParser(req, res, next);
@@ -4670,6 +4670,7 @@ const app = express();
 
   app.patch(
     '/api/assistant/knowledge/:id',
+    uploadJsonParser,
     requireAuth,
     requireRoles('gym_admin', 'super_admin'),
     asyncHandler(async (req: AuthedRequest, res) => {
@@ -4679,10 +4680,88 @@ const app = express();
         return sendError(res, 403, 'Sin permiso sobre esta ficha.');
       }
 
-      const active = typeof req.body?.active === 'boolean' ? req.body.active : !existing.active;
+      const schema = z.object({
+        active: z.boolean().optional(),
+        category: z.string().trim().min(2).max(40).optional(),
+        title: z.string().trim().min(2).max(80).optional(),
+        keywords: z.string().trim().min(2).max(300).optional(),
+        answer: z.string().trim().min(3).max(2000).optional(),
+        imageDataUrl: z.string().optional(),
+        imageUrl: z.string().trim().url().optional().or(z.literal('')),
+        removeImage: z.boolean().optional(),
+        validUntil: z.string().optional().nullable(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
+      }
+
+      const dataToUpdate: Record<string, unknown> = {};
+      if (typeof parsed.data.active === 'boolean') dataToUpdate.active = parsed.data.active;
+      if (parsed.data.category) dataToUpdate.category = parsed.data.category;
+      if (parsed.data.title) dataToUpdate.title = parsed.data.title;
+      if (parsed.data.answer) dataToUpdate.answer = parsed.data.answer;
+
+      if (parsed.data.keywords) {
+        const keywordsList = parsed.data.keywords
+          .split(',')
+          .map((k) => k.trim())
+          .filter((k) => k.length >= 2);
+        dataToUpdate.keywords = keywordsList.length > 0 ? keywordsList : [existing.title.toLowerCase()];
+      }
+
+      if (parsed.data.validUntil !== undefined) {
+        if (parsed.data.validUntil && parsed.data.validUntil.trim()) {
+          const parsedDate = new Date(`${parsed.data.validUntil.trim()}T23:59:59.000Z`);
+          dataToUpdate.validUntil = !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+        } else {
+          dataToUpdate.validUntil = null;
+        }
+      }
+
+      if (parsed.data.removeImage) {
+        if (existing.storagePath) {
+          await deleteFromSupabaseStorage(existing.storagePath);
+        }
+        dataToUpdate.imageUrl = null;
+        dataToUpdate.storagePath = null;
+      } else if (parsed.data.imageDataUrl) {
+        const match = parsed.data.imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (!match) {
+          return sendError(res, 400, 'Formato de imagen inválido. Usa PNG, JPG, WEBP o GIF.');
+        }
+        const buffer = Buffer.from(match[2], 'base64');
+        if (buffer.length > 3 * 1024 * 1024) {
+          return sendError(res, 400, 'La imagen supera el límite máximo de 3 MB.');
+        }
+        const sig = validateImageMagicBytes(buffer);
+        if (!sig) {
+          return sendError(res, 400, 'Archivo no reconocido como imagen válida (PNG, JPG, WEBP o GIF).');
+        }
+        if (existing.storagePath) {
+          await deleteFromSupabaseStorage(existing.storagePath);
+        }
+        const newUrl = await uploadToSupabaseStorage({
+          buffer,
+          contentType: sig.contentType,
+          folder: `assistant-kb/${existing.tenantId}`,
+          extension: sig.extension,
+        });
+        const marker = '/titan-media/';
+        const idx = newUrl.indexOf(marker);
+        dataToUpdate.imageUrl = newUrl;
+        dataToUpdate.storagePath = idx >= 0 ? newUrl.slice(idx + marker.length) : null;
+      } else if (parsed.data.imageUrl !== undefined) {
+        if (parsed.data.imageUrl && existing.storagePath) {
+          await deleteFromSupabaseStorage(existing.storagePath);
+          dataToUpdate.storagePath = null;
+        }
+        dataToUpdate.imageUrl = parsed.data.imageUrl || null;
+      }
+
       const updated = await prisma.gymAssistantKnowledge.update({
         where: { id: existing.id },
-        data: { active },
+        data: dataToUpdate,
       });
 
       return res.json({ success: true, item: updated });

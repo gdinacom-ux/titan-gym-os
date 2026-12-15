@@ -1,14 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bot,
   CalendarClock,
+  Check,
   ChevronDown,
   ChevronUp,
+  FolderPlus,
   Image as ImageIcon,
+  Pencil,
   Plus,
   Power,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useTitanStore } from '../store/useTitanStore';
 
@@ -27,15 +31,54 @@ interface AssistantKnowledgeManagerProps {
   onNotice?: (msg: string) => void;
 }
 
-const KB_CATEGORIES = ['Horarios', 'Promociones', 'Clases Grupales', 'Reglas / FAQ', 'Suplementos'];
+const DEFAULT_KB_CATEGORIES = ['Horarios', 'Promociones', 'Clases Grupales', 'Reglas / FAQ', 'Suplementos'];
 
 export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps> = ({ onNotice }) => {
   const apiFetch = useTitanStore((s) => s.apiFetch);
+  const currentUser = useTitanStore((s) => s.currentUser);
+  const storageKey = `titan_kb_categories_${currentUser?.tenantId || 'default'}`;
 
   const [expanded, setExpanded] = useState(false);
   const [items, setItems] = useState<KnowledgeItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Categorías personalizables por gimnasio (igual que bloques de energía en Música)
+  const [customCategories, setCustomCategories] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_KB_CATEGORIES;
+  });
+  const [managingCategories, setManagingCategories] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCatIndex, setEditingCatIndex] = useState<number | null>(null);
+  const [editingCatValue, setEditingCatValue] = useState('');
+
+  const persistCategories = (next: string[]) => {
+    const cleaned = Array.from(new Set(next.map((c) => c.trim()).filter((c) => c.length >= 2)));
+    const finalCats = cleaned.length > 0 ? cleaned : DEFAULT_KB_CATEGORIES;
+    setCustomCategories(finalCats);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(finalCats));
+    } catch {
+      // ignore
+    }
+    return finalCats;
+  };
+
+  const availableCategories = useMemo(() => {
+    const fromItems = items.map((i) => i.category).filter(Boolean);
+    return Array.from(new Set([...customCategories, ...fromItems]));
+  }, [customCategories, items]);
+
+  // Estado del formulario (crear o editar ficha)
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [category, setCategory] = useState('Horarios');
   const [title, setTitle] = useState('');
   const [keywords, setKeywords] = useState('');
@@ -43,8 +86,22 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
   const [validUntil, setValidUntil] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  const resetForm = () => {
+    setEditingItemId(null);
+    setCategory(availableCategories[0] || 'Horarios');
+    setTitle('');
+    setKeywords('');
+    setAnswer('');
+    setValidUntil('');
+    setImageUrl('');
+    setSelectedImage(null);
+    setRemoveExistingImage(false);
+    setError('');
+  };
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -62,7 +119,49 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
     void loadItems();
   }, [loadItems]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleAddCategory = () => {
+    const trimmed = newCategoryName.trim();
+    if (trimmed.length < 2) return;
+    const updated = persistCategories([...customCategories, trimmed]);
+    setCategory(trimmed);
+    setNewCategoryName('');
+    onNotice?.(`Categoría "${trimmed}" agregada.`);
+    if (!updated.includes(category)) setCategory(updated[0]);
+  };
+
+  const handleRenameCategory = (idx: number) => {
+    const trimmed = editingCatValue.trim();
+    if (trimmed.length < 2) return;
+    const oldName = customCategories[idx];
+    const next = [...customCategories];
+    next[idx] = trimmed;
+    persistCategories(next);
+    if (category === oldName) setCategory(trimmed);
+    setEditingCatIndex(null);
+    setEditingCatValue('');
+  };
+
+  const handleDeleteCategory = (idx: number) => {
+    const target = customCategories[idx];
+    const next = persistCategories(customCategories.filter((_, i) => i !== idx));
+    if (category === target) setCategory(next[0] || 'Horarios');
+  };
+
+  const startEditingItem = (item: KnowledgeItem) => {
+    setEditingItemId(item.id);
+    setCategory(item.category);
+    setTitle(item.title);
+    setKeywords(item.keywords.join(', '));
+    setAnswer(item.answer);
+    setValidUntil(item.validUntil ? item.validUntil.slice(0, 10) : '');
+    setImageUrl(item.imageUrl || '');
+    setSelectedImage(null);
+    setRemoveExistingImage(false);
+    setError('');
+    setExpanded(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!title.trim() || !keywords.trim() || !answer.trim()) {
@@ -86,27 +185,40 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
         });
       }
 
-      await apiFetch('/api/assistant/knowledge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          category,
-          title: title.trim(),
-          keywords: keywords.trim(),
-          answer: answer.trim(),
-          validUntil: validUntil || null,
-          imageDataUrl,
-          imageUrl: !imageDataUrl && imageUrl.trim() ? imageUrl.trim() : undefined,
-        }),
-      });
+      if (editingItemId) {
+        await apiFetch(`/api/assistant/knowledge/${editingItemId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category,
+            title: title.trim(),
+            keywords: keywords.trim(),
+            answer: answer.trim(),
+            validUntil: validUntil || null,
+            imageDataUrl,
+            imageUrl: !imageDataUrl ? imageUrl.trim() : undefined,
+            removeImage: removeExistingImage && !imageDataUrl,
+          }),
+        });
+        onNotice?.('Ficha actualizada en el Asistente 24/7.');
+      } else {
+        await apiFetch('/api/assistant/knowledge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category,
+            title: title.trim(),
+            keywords: keywords.trim(),
+            answer: answer.trim(),
+            validUntil: validUntil || null,
+            imageDataUrl,
+            imageUrl: !imageDataUrl && imageUrl.trim() ? imageUrl.trim() : undefined,
+          }),
+        });
+        onNotice?.('Respuesta agregada al Asistente 24/7.');
+      }
 
-      setTitle('');
-      setKeywords('');
-      setAnswer('');
-      setValidUntil('');
-      setImageUrl('');
-      setSelectedImage(null);
-      onNotice?.('Respuesta agregada al Asistente 24/7.');
+      resetForm();
       await loadItems();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error guardando la ficha.');
@@ -132,6 +244,7 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
     if (!window.confirm(`¿Eliminar "${item.title}" del Asistente 24/7?`)) return;
     try {
       await apiFetch(`/api/assistant/knowledge/${item.id}`, { method: 'DELETE' });
+      if (editingItemId === item.id) resetForm();
       onNotice?.('Ficha eliminada del Asistente 24/7.');
       await loadItems();
     } catch (err) {
@@ -164,7 +277,7 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
               </span>
             </div>
             <p className="text-xs text-zinc-400">
-              Agrega horarios del gimnasio, promociones por temporada o imágenes informativas que el bot responderá al instante.
+              Agrega o edita categorías, horarios del gimnasio, promociones por temporada y flyers informativos.
             </p>
           </div>
         </div>
@@ -184,7 +297,128 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
             </div>
           )}
 
-          <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Gestor editable de Categorías (igual que bloques de energía en Música) */}
+          <div className="rounded-xl border border-white/10 bg-black/25 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-zinc-300">
+                Categorías del Asistente ({availableCategories.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setManagingCategories((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 text-[11px] font-semibold text-zinc-200 hover:bg-white/10"
+              >
+                <FolderPlus className="w-3.5 h-3.5" style={{ color: 'var(--titan-primary)' }} />
+                <span>{managingCategories ? 'Cerrar editor de categorías' : 'Agregar / editar categorías'}</span>
+              </button>
+            </div>
+
+            {managingCategories && (
+              <div className="pt-2 border-t border-white/10 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nueva categoría (ej. Eventos, Tarifas Pase Diario, Nutrición)"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCategory();
+                      }
+                    }}
+                    className="flex-1 min-w-[220px] min-h-[36px] rounded-xl border border-white/10 bg-zinc-900 px-3 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCategory}
+                    className="min-h-[36px] px-3 rounded-xl text-xs font-bold text-zinc-950 inline-flex items-center gap-1"
+                    style={{ backgroundColor: 'var(--titan-primary)' }}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Agregar categoría</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {customCategories.map((cat, idx) => (
+                    <div
+                      key={`${cat}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-zinc-900/90 px-2.5 py-1 text-xs text-zinc-200"
+                    >
+                      {editingCatIndex === idx ? (
+                        <>
+                          <input
+                            type="text"
+                            value={editingCatValue}
+                            onChange={(e) => setEditingCatValue(e.target.value)}
+                            className="w-32 bg-black/50 border border-white/20 rounded px-1.5 py-0.5 text-xs text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRenameCategory(idx)}
+                            className="text-emerald-400 hover:text-emerald-300"
+                            title="Guardar nombre"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingCatIndex(null)}
+                            className="text-zinc-400 hover:text-white"
+                            title="Cancelar"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span>{cat}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCatIndex(idx);
+                              setEditingCatValue(cat);
+                            }}
+                            className="text-zinc-400 hover:text-white"
+                            title="Renombrar categoría"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          {customCategories.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(idx)}
+                              className="text-rose-400 hover:text-rose-300"
+                              title="Quitar categoría"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {editingItemId && (
+              <div className="md:col-span-2 flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <span>Editando ficha existente: <strong>{title}</strong></span>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="inline-flex items-center gap-1 underline hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancelar edición</span>
+                </button>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-medium text-zinc-300 mb-1">Categoría</label>
               <select
@@ -192,7 +426,7 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full min-h-[40px] rounded-xl border border-white/10 bg-zinc-900 px-3 text-xs text-white"
               >
-                {KB_CATEGORIES.map((c) => (
+                {availableCategories.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -261,7 +495,10 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={(e) => setSelectedImage(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  setSelectedImage(e.target.files?.[0] || null);
+                  setRemoveExistingImage(false);
+                }}
                 className="w-full rounded-xl border border-dashed border-white/20 bg-black/25 p-2 text-xs text-zinc-300"
               />
             </div>
@@ -274,21 +511,49 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
                 type="url"
                 placeholder="https://..."
                 value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
+                onChange={(e) => {
+                  setImageUrl(e.target.value);
+                  setRemoveExistingImage(false);
+                }}
                 disabled={Boolean(selectedImage)}
                 className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/30 px-3 text-xs text-white disabled:opacity-40"
               />
+              {editingItemId && imageUrl && !selectedImage && (
+                <label className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-rose-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={removeExistingImage}
+                    onChange={(e) => setRemoveExistingImage(e.target.checked)}
+                  />
+                  <span>Quitar flyer actual al guardar</span>
+                </label>
+              )}
             </div>
 
-            <div className="md:col-span-2 flex justify-end">
+            <div className="md:col-span-2 flex justify-end gap-2">
+              {editingItemId && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="min-h-[40px] px-4 rounded-xl border border-white/15 text-xs font-semibold text-zinc-200 hover:bg-white/5"
+                >
+                  Cancelar
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={submitting}
                 className="min-h-[40px] px-4 rounded-xl text-xs font-bold text-zinc-950 inline-flex items-center gap-1.5 disabled:opacity-50"
                 style={{ backgroundColor: 'var(--titan-primary)' }}
               >
-                <Plus className="w-4 h-4" />
-                <span>{submitting ? 'Guardando...' : 'Guardar en Asistente 24/7'}</span>
+                {editingItemId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                <span>
+                  {submitting
+                    ? 'Guardando...'
+                    : editingItemId
+                      ? 'Actualizar ficha'
+                      : 'Guardar en Asistente 24/7'}
+                </span>
               </button>
             </div>
           </form>
@@ -307,7 +572,11 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
                 {items.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-white/10 bg-black/30 p-3 flex items-start justify-between gap-3"
+                    className={`rounded-xl border p-3 flex items-start justify-between gap-3 ${
+                      editingItemId === item.id
+                        ? 'border-amber-400/60 bg-amber-500/10'
+                        : 'border-white/10 bg-black/30'
+                    }`}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -340,6 +609,14 @@ export const AssistantKnowledgeManager: React.FC<AssistantKnowledgeManagerProps>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditingItem(item)}
+                        className="p-1.5 rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                        title="Editar ficha"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleToggle(item)}
