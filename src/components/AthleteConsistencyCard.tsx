@@ -4,8 +4,11 @@ import type { WorkoutLog } from '../types/titan';
 
 interface AthleteConsistencyCardProps {
   logs: WorkoutLog[];
+  checkedInToday?: boolean;
   compact?: boolean;
 }
+
+const MONTH_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 function toIsoDateLocal(d: Date): string {
   const y = d.getFullYear();
@@ -27,10 +30,11 @@ function getIsoWeekKey(dateStr: string): string {
 
 export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
   logs,
+  checkedInToday = false,
   compact = false,
 }) => {
-  const { weeksGrid, activeDaysCount, weeklyStreak, totalCompletedSessions } = useMemo(() => {
-    const byDate = new Map<string, { count: number; exercises: number; names: string[] }>();
+  const { weeksGrid, monthLabels, activeDaysCount, weeklyStreak, totalCompletedSessions } = useMemo(() => {
+    const byDate = new Map<string, { count: number; exercises: number; names: string[]; checkInOnly?: boolean }>();
     const activeWeeks = new Set<string>();
     let completedCount = 0;
 
@@ -48,6 +52,19 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
       }
       byDate.set(log.date, prev);
       activeWeeks.add(getIsoWeekKey(log.date));
+    }
+
+    const today = new Date();
+    const todayIso = toIsoDateLocal(today);
+
+    if (checkedInToday && !byDate.has(todayIso)) {
+      byDate.set(todayIso, {
+        count: 1,
+        exercises: 1,
+        names: ['Asistencia al gimnasio'],
+        checkInOnly: true,
+      });
+      activeWeeks.add(getIsoWeekKey(todayIso));
     }
 
     // Calcular racha semanal consecutiva hacia atrás desde esta semana o la pasada
@@ -68,7 +85,6 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
     }
 
     // Construir 13 semanas (91 días) terminando en el domingo de la semana actual
-    const today = new Date();
     const todayDayOfWeek = today.getDay() === 0 ? 7 : today.getDay(); // 1..7
     const endOfWeek = new Date(today);
     endOfWeek.setDate(today.getDate() + (7 - todayDayOfWeek));
@@ -82,28 +98,45 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
         level: 0 | 1 | 2 | 3;
         label: string;
         isFuture: boolean;
+        isToday: boolean;
       }>
     > = [];
 
-    const todayIso = toIsoDateLocal(today);
+    const months: string[] = [];
+    let lastMonth = -1;
     let active90 = 0;
     const iter = new Date(startDate);
 
     for (let w = 0; w < 13; w++) {
+      const weekMonth = iter.getMonth();
+      if (weekMonth !== lastMonth) {
+        months.push(MONTH_SHORT[weekMonth] || '');
+        lastMonth = weekMonth;
+      } else {
+        months.push('');
+      }
+
       const col: (typeof grid)[number] = [];
       for (let d = 0; d < 7; d++) {
         const iso = toIsoDateLocal(iter);
         const info = byDate.get(iso);
         const isFuture = iso > todayIso;
+        const isToday = iso === todayIso;
         let level: 0 | 1 | 2 | 3 = 0;
         if (info && !isFuture) {
           active90 += 1;
-          level = info.exercises >= 6 || info.count > 1 ? 3 : info.exercises >= 3 ? 2 : 1;
+          level = info.checkInOnly
+            ? 1
+            : info.exercises >= 5 || info.count > 1
+              ? 3
+              : info.exercises >= 2
+                ? 2
+                : 1;
         }
         const label = info
-          ? `${iso}: ${info.names.join(', ') || 'Entrenamiento'} (${info.exercises} ejercicios)`
-          : `${iso}: Sin sesión registrada`;
-        col.push({ date: iso, level, label, isFuture });
+          ? `${isToday ? 'HOY · ' : ''}${iso}: ${info.names.join(', ') || 'Entrenamiento'}${info.checkInOnly ? '' : ` (${info.exercises} ejercicios)`}`
+          : `${isToday ? 'HOY · ' : ''}${iso}: Sin sesión registrada`;
+        col.push({ date: iso, level, label, isFuture, isToday });
         iter.setDate(iter.getDate() + 1);
       }
       grid.push(col);
@@ -111,11 +144,12 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
 
     return {
       weeksGrid: grid,
+      monthLabels: months,
       activeDaysCount: active90,
       weeklyStreak: streak,
       totalCompletedSessions: completedCount,
     };
-  }, [logs]);
+  }, [logs, checkedInToday]);
 
   return (
     <div
@@ -160,70 +194,83 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
         </div>
       </div>
 
-      {/* Mapa de calor 13 semanas x 7 días */}
+      {/* Mapa de calor 13 semanas x 7 días con etiquetas de mes y marca de HOY */}
       <div className="overflow-x-auto pb-1">
-        <div className="inline-flex items-center gap-1.5 min-w-full justify-between">
-          <div className="flex flex-col gap-1 text-[10px] font-mono-tabular text-zinc-500 pr-1 select-none">
-            <span className="h-3.5 leading-3">L</span>
-            <span className="h-3.5 leading-3 opacity-0">M</span>
-            <span className="h-3.5 leading-3">X</span>
-            <span className="h-3.5 leading-3 opacity-0">J</span>
-            <span className="h-3.5 leading-3">V</span>
-            <span className="h-3.5 leading-3 opacity-0">S</span>
-            <span className="h-3.5 leading-3">D</span>
-          </div>
-          <div className="flex items-center gap-1.5 flex-1 justify-between">
-            {weeksGrid.map((week, wIdx) => (
-              <div key={wIdx} className="flex flex-col gap-1">
-                {week.map((cell) => {
-                  const opacity =
-                    cell.level === 3 ? 1 : cell.level === 2 ? 0.72 : cell.level === 1 ? 0.42 : 0;
-                  return (
-                    <div
-                      key={cell.date}
-                      title={cell.label}
-                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px] border transition-transform hover:scale-125 ${
-                        cell.isFuture
-                          ? 'border-white/5 bg-transparent opacity-30'
-                          : cell.level === 0
-                            ? 'border-white/10 bg-white/[0.04]'
-                            : 'border-white/20'
-                      }`}
-                      style={
-                        cell.level > 0
-                          ? {
-                              backgroundColor: 'var(--titan-primary)',
-                              opacity,
-                            }
-                          : undefined
-                      }
-                    />
-                  );
-                })}
-              </div>
+        <div className="inline-flex flex-col gap-1.5 min-w-full">
+          {/* Fila de meses */}
+          <div className="flex items-center gap-1.5 pl-5 justify-between text-[10px] font-mono-tabular text-zinc-400 select-none">
+            {monthLabels.map((mLabel, idx) => (
+              <span key={idx} className="w-4 text-left">
+                {mLabel}
+              </span>
             ))}
+          </div>
+
+          <div className="flex items-center gap-1.5 justify-between">
+            <div className="flex flex-col gap-1 text-[10px] font-mono-tabular text-zinc-500 pr-1 select-none">
+              <span className="h-4 leading-4">L</span>
+              <span className="h-4 leading-4 opacity-0">M</span>
+              <span className="h-4 leading-4">X</span>
+              <span className="h-4 leading-4 opacity-0">J</span>
+              <span className="h-4 leading-4">V</span>
+              <span className="h-4 leading-4 opacity-0">S</span>
+              <span className="h-4 leading-4">D</span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-1 justify-between">
+              {weeksGrid.map((week, wIdx) => (
+                <div key={wIdx} className="flex flex-col gap-1">
+                  {week.map((cell) => {
+                    const opacity =
+                      cell.level === 3 ? 1 : cell.level === 2 ? 0.9 : cell.level === 1 ? 0.8 : 0;
+                    return (
+                      <div
+                        key={cell.date}
+                        title={cell.label}
+                        className={`w-4 h-4 rounded-[4px] border transition-transform hover:scale-125 ${
+                          cell.isToday ? 'ring-2 ring-white ring-offset-1 ring-offset-zinc-950' : ''
+                        } ${
+                          cell.isFuture
+                            ? 'border-white/5 bg-transparent opacity-25'
+                            : cell.level === 0
+                              ? 'border-white/10 bg-white/[0.04]'
+                              : 'border-amber-200/60 shadow-[0_0_8px_rgba(245,158,11,0.45)]'
+                        }`}
+                        style={
+                          cell.level > 0
+                            ? {
+                                backgroundColor: 'var(--titan-primary)',
+                                opacity,
+                              }
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-1 border-t border-white/5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400 pt-1 border-t border-white/5">
         <span className="inline-flex items-center gap-1.5">
           <CalendarCheck2 className="w-3.5 h-3.5" style={{ color: 'var(--titan-primary)' }} />
-          <span>Cada cuadro representa un día de entrenamiento</span>
+          <span>Recuadro blanco = Hoy · Cada cuadro iluminado = día activo</span>
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <span>Menos</span>
-          <span className="w-2.5 h-2.5 rounded-[2px] bg-white/[0.06] border border-white/10" />
+          <span className="w-3 h-3 rounded-[2px] bg-white/[0.06] border border-white/10" />
           <span
-            className="w-2.5 h-2.5 rounded-[2px]"
-            style={{ backgroundColor: 'var(--titan-primary)', opacity: 0.42 }}
+            className="w-3 h-3 rounded-[2px]"
+            style={{ backgroundColor: 'var(--titan-primary)', opacity: 0.8 }}
           />
           <span
-            className="w-2.5 h-2.5 rounded-[2px]"
-            style={{ backgroundColor: 'var(--titan-primary)', opacity: 0.72 }}
+            className="w-3 h-3 rounded-[2px]"
+            style={{ backgroundColor: 'var(--titan-primary)', opacity: 0.9 }}
           />
           <span
-            className="w-2.5 h-2.5 rounded-[2px]"
+            className="w-3 h-3 rounded-[2px]"
             style={{ backgroundColor: 'var(--titan-primary)', opacity: 1 }}
           />
           <span>Más</span>

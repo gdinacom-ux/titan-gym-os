@@ -5,6 +5,7 @@ interface WorkoutTimerProps {
   initialSeconds?: number;
   exerciseName?: string;
   onClose?: () => void;
+  onRemainingChange?: (remainingSec: number, isRunning: boolean) => void;
 }
 
 function playBeep() {
@@ -33,6 +34,7 @@ export const WorkoutTimer: React.FC<WorkoutTimerProps> = ({
   initialSeconds = 90,
   exerciseName,
   onClose,
+  onRemainingChange,
 }) => {
   const [duration, setDuration] = useState(initialSeconds);
   const [remaining, setRemaining] = useState(initialSeconds);
@@ -46,6 +48,10 @@ export const WorkoutTimer: React.FC<WorkoutTimerProps> = ({
     setRunning(true);
     setFinished(false);
   }, [initialSeconds, exerciseName]);
+
+  useEffect(() => {
+    onRemainingChange?.(remaining, running);
+  }, [remaining, running, onRemainingChange]);
 
   useEffect(() => {
     if (!running) {

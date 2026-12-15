@@ -101,7 +101,9 @@ export const AthleteApp: React.FC = () => {
   const [rpe, setRpe] = useState<number>(8);
   const [sessionNotes, setSessionNotes] = useState('');
   const [sessionDoneFeedback, setSessionDoneFeedback] = useState(false);
-  const [activeTimer, setActiveTimer] = useState<{ seconds: number; name: string } | null>(null);
+  const [activeTimer, setActiveTimer] = useState<{ seconds: number; name: string; startedAt?: number } | null>(null);
+  const [timerLiveStatus, setTimerLiveStatus] = useState<{ remaining: number; running: boolean }>({ remaining: 0, running: false });
+  const [pendingRestSkipPrescriptionId, setPendingRestSkipPrescriptionId] = useState<string | null>(null);
   const [shareCardOpen, setShareCardOpen] = useState(false);
   const [digitalPassOpen, setDigitalPassOpen] = useState(false);
   const [selectedWeekIdx, setSelectedWeekIdx] = useState<number>(0);
@@ -385,10 +387,11 @@ export const AthleteApp: React.FC = () => {
     return map;
   }, [personalRecords]);
 
-  const handleToggleExercise = (prescriptionId: string) => {
+  const commitToggleExercise = (prescriptionId: string) => {
     const exists = completedIds.includes(prescriptionId);
     const next = exists ? completedIds.filter((id) => id !== prescriptionId) : [...completedIds, prescriptionId];
     setCompletedIds(next);
+    setPendingRestSkipPrescriptionId(null);
     void persistWorkout(next, Boolean(todayData?.todayLog?.completed));
 
     if (!exists) {
@@ -403,15 +406,23 @@ export const AthleteApp: React.FC = () => {
           setStatusNotice(`🏆 ¡Nuevo Récord Personal (PR) en ${exName}: ${currentW} kg!`);
         }
 
-        // Si aún quedan ejercicios pendientes, disparar automáticamente el descanso flotante
-        if (next.length < prescriptions.length) {
-          setActiveTimer({
-            seconds: targetPr.restSec || targetPr.restSeconds || 90,
-            name: exName,
-          });
-        }
+        // Iniciar o reiniciar automáticamente el temporizador de descanso para este ejercicio
+        setActiveTimer({
+          seconds: targetPr.restSec || targetPr.restSeconds || 90,
+          name: exName,
+          startedAt: Date.now(),
+        });
       }
     }
+  };
+
+  const handleToggleExercise = (prescriptionId: string) => {
+    const exists = completedIds.includes(prescriptionId);
+    if (!exists && activeTimer && timerLiveStatus.running && timerLiveStatus.remaining > 0) {
+      setPendingRestSkipPrescriptionId(prescriptionId);
+      return;
+    }
+    commitToggleExercise(prescriptionId);
   };
 
   const handleCompleteSession = async () => {
@@ -784,7 +795,7 @@ export const AthleteApp: React.FC = () => {
               </div>
             )}
 
-            {!focusedMode && <AthleteConsistencyCard logs={logs} compact />}
+            {!focusedMode && <AthleteConsistencyCard logs={logs} checkedInToday={checkedInToday} compact />}
 
             {/* Focused Execution View */}
             {(focusedMode || prescriptions.length > 0) && (
@@ -809,11 +820,48 @@ export const AthleteApp: React.FC = () => {
                   )}
                 </div>
 
+                {pendingRestSkipPrescriptionId && activeTimer && (
+                  <div
+                    role="alertdialog"
+                    aria-label="Descanso activo en curso"
+                    className="fixed inset-x-4 bottom-28 sm:inset-x-auto sm:right-6 sm:w-96 z-50 rounded-2xl border border-amber-400/50 bg-zinc-950/95 backdrop-blur-md p-4 shadow-2xl space-y-3"
+                  >
+                    <p className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                      Descanso en curso ({timerLiveStatus.remaining}s restantes)
+                    </p>
+                    <p className="text-xs text-zinc-200 leading-relaxed">
+                      Aún estás descansando de <span className="font-semibold text-white">{activeTimer.name}</span>. ¿Deseas saltarte el tiempo restante y registrar el siguiente ejercicio ahora?
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPendingRestSkipPrescriptionId(null)}
+                        className="min-h-[36px] px-3 rounded-xl border border-white/15 bg-white/5 text-xs font-medium text-zinc-200 hover:bg-white/10"
+                      >
+                        Seguir descansando
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => commitToggleExercise(pendingRestSkipPrescriptionId)}
+                        className="min-h-[36px] px-3 rounded-xl text-xs font-bold text-zinc-950"
+                        style={{ backgroundColor: 'var(--titan-primary)' }}
+                      >
+                        Sí, registrar y reiniciar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {activeTimer && (
                   <WorkoutTimer
+                    key={`${activeTimer.name}-${activeTimer.startedAt || 0}`}
                     initialSeconds={activeTimer.seconds}
                     exerciseName={activeTimer.name}
-                    onClose={() => setActiveTimer(null)}
+                    onRemainingChange={(remaining, running) => setTimerLiveStatus({ remaining, running })}
+                    onClose={() => {
+                      setActiveTimer(null);
+                      setTimerLiveStatus({ remaining: 0, running: false });
+                    }}
                   />
                 )}
 
@@ -1047,7 +1095,7 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: PROGRESO */}
         {tab === 'progreso' && (
           <div className="space-y-6">
-            <AthleteConsistencyCard logs={logs} />
+            <AthleteConsistencyCard logs={logs} checkedInToday={checkedInToday} />
 
             <div
               className="rounded-2xl border border-white/10 p-5 space-y-3"
