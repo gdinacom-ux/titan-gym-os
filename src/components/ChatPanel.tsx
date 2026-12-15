@@ -36,6 +36,7 @@ export const ChatPanel: React.FC = () => {
 
   const [mode, setMode] = useState<'assistant' | 'direct'>('assistant');
   const [contacts, setContacts] = useState<ContactEntry[]>([]);
+  const [contactSearch, setContactSearch] = useState('');
   const [selectedPeer, setSelectedPeer] = useState<User | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState('');
