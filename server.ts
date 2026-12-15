@@ -274,7 +274,7 @@ const app = express();
   const defaultJsonParser = express.json({ limit: '2mb' });
   const uploadJsonParser = express.json({ limit: '15mb' });
   const audioUploadJsonParser = express.json({ limit: '22mb' });
-  const LARGE_UPLOAD_PATHS = new Set(['/api/uploads/image', '/api/exercises/bulk-item', '/api/audio-tracks/upload']);
+  const LARGE_UPLOAD_PATHS = new Set(['/api/uploads/image', '/api/exercises/bulk-item', '/api/audio-tracks/upload', '/api/assistant/knowledge']);
   app.use((req, res, next) => {
     if (LARGE_UPLOAD_PATHS.has(req.path)) {
       return next();
@@ -4583,6 +4583,7 @@ const app = express();
 
   app.post(
     '/api/assistant/knowledge',
+    uploadJsonParser,
     requireAuth,
     requireRoles('gym_admin', 'super_admin'),
     asyncHandler(async (req: AuthedRequest, res) => {
@@ -4718,6 +4719,9 @@ const app = express();
       err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
     console.error('[TITAN API Error]', prismaCode || '', err instanceof Error ? err.message : err);
 
+    if (err && typeof err === 'object' && 'type' in err && (err as { type?: unknown }).type === 'entity.too.large') {
+      return sendError(res, 413, 'El archivo adjunto es demasiado pesado. Reduce su tamaño a menos de 3 MB.');
+    }
     if (prismaCode === 'P2002') {
       return sendError(res, 409, 'Ya existe un registro con los mismos datos únicos.');
     }
