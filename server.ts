@@ -4471,10 +4471,34 @@ const app = express();
         return sendError(res, 403, 'Sin permiso sobre esta pista.');
       }
 
-      const isActive = typeof req.body?.isActive === 'boolean' ? req.body.isActive : !track.isActive;
+      const schema = z.object({
+        isActive: z.boolean().optional(),
+        title: z.string().trim().min(2).max(100).optional(),
+        artist: z.string().trim().max(80).optional().nullable(),
+        category: z.string().trim().min(2).max(40).optional(),
+        bpm: z.number().int().min(40).max(240).optional().nullable(),
+      });
+      const parsed = schema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
+      }
+
+      const nextIsActive =
+        typeof parsed.data.isActive === 'boolean'
+          ? parsed.data.isActive
+          : Object.keys(parsed.data).length === 0
+            ? !track.isActive
+            : track.isActive;
+
       const updated = await prisma.gymAudioTrack.update({
         where: { id: track.id },
-        data: { isActive },
+        data: {
+          isActive: nextIsActive,
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.artist !== undefined ? { artist: parsed.data.artist } : {}),
+          ...(parsed.data.category !== undefined ? { category: parsed.data.category } : {}),
+          ...(parsed.data.bpm !== undefined ? { bpm: parsed.data.bpm } : {}),
+        },
       });
       return res.json({ success: true, track: updated });
     }),
