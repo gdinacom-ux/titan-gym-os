@@ -287,6 +287,17 @@ export const useTitanStore = create<TitanState>((set, get) => ({
         get().setSession(refreshed);
         headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
         res = await fetch(url, { ...init, headers, credentials: 'include' });
+      } else if (refreshRes.status === 401 || refreshRes.status === 403) {
+        get().socket?.disconnect();
+        set({
+          accessToken: null,
+          user: null,
+          tenant: null,
+          impersonatedBy: null,
+          socket: null,
+          loadingSession: false,
+        });
+        throw new Error('Tu sesión ha expirado. Inicia sesión nuevamente.');
       }
     }
 
@@ -371,6 +382,8 @@ export const useTitanStore = create<TitanState>((set, get) => ({
 
         for (const item of queue) {
           if (typeof navigator !== 'undefined' && !navigator.onLine) break;
+          if (!get().accessToken) break;
+          if (item.retryCount >= 5) continue;
           try {
             await get().apiFetch(item.endpoint, {
               method: item.method,
@@ -378,8 +391,12 @@ export const useTitanStore = create<TitanState>((set, get) => ({
             });
             await removePendingSync(item.id);
             syncedCount += 1;
-          } catch {
+          } catch (err) {
             await updatePendingSyncRetry(item.id, item.retryCount + 1);
+            const msg = err instanceof Error ? err.message.toLowerCase() : '';
+            if (msg.includes('expirado') || msg.includes('no autenticado') || msg.includes('token')) {
+              break;
+            }
           }
         }
 
