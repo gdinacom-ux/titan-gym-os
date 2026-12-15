@@ -795,7 +795,7 @@ export const AthleteApp: React.FC = () => {
               </div>
             )}
 
-            {!focusedMode && <AthleteConsistencyCard logs={logs} checkedInToday={checkedInToday} compact />}
+            {!focusedMode && <AthleteConsistencyCard logs={logs} checkedInToday={checkedInToday} startDateIso={user?.createdAt} compact />}
 
             {/* Focused Execution View */}
             {(focusedMode || prescriptions.length > 0) && (
@@ -1095,7 +1095,7 @@ export const AthleteApp: React.FC = () => {
         {/* TAB: PROGRESO */}
         {tab === 'progreso' && (
           <div className="space-y-6">
-            <AthleteConsistencyCard logs={logs} checkedInToday={checkedInToday} />
+            <AthleteConsistencyCard logs={logs} checkedInToday={checkedInToday} startDateIso={user?.createdAt} />
 
             <div
               className="rounded-2xl border border-white/10 p-5 space-y-3"

@@ -5,6 +5,7 @@ import type { WorkoutLog } from '../types/titan';
 interface AthleteConsistencyCardProps {
   logs: WorkoutLog[];
   checkedInToday?: boolean;
+  startDateIso?: string;
   compact?: boolean;
 }
 
@@ -15,6 +16,13 @@ function toIsoDateLocal(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function getMondayOfWeek(d: Date): Date {
+  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayOfWeek = copy.getDay() === 0 ? 7 : copy.getDay(); // 1 (Lun) .. 7 (Dom)
+  copy.setDate(copy.getDate() - (dayOfWeek - 1));
+  return copy;
 }
 
 function getIsoWeekKey(dateStr: string): string {
@@ -31,6 +39,7 @@ function getIsoWeekKey(dateStr: string): string {
 export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
   logs,
   checkedInToday = false,
+  startDateIso,
   compact = false,
 }) => {
   const { weeksGrid, monthLabels, activeDaysCount, weeklyStreak, totalCompletedSessions } = useMemo(() => {
@@ -84,13 +93,22 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
       }
     }
 
-    // Construir 13 semanas (91 días) terminando en el domingo de la semana actual
-    const todayDayOfWeek = today.getDay() === 0 ? 7 : today.getDay(); // 1..7
-    const endOfWeek = new Date(today);
-    endOfWeek.setDate(today.getDate() + (7 - todayDayOfWeek));
+    // Determinar fecha de inicio de la cuadrícula:
+    // Arranca en el lunes de la semana de registro del atleta (o inicio de mes actual),
+    // y si ya lleva más de 13 semanas activo, se desliza como ventana móvil de 90 días.
+    const todayMonday = getMondayOfWeek(today);
+    const rollingStartMonday = new Date(todayMonday);
+    rollingStartMonday.setDate(todayMonday.getDate() - 12 * 7);
 
-    const startDate = new Date(endOfWeek);
-    startDate.setDate(endOfWeek.getDate() - 90);
+    let anchorDate = new Date(today.getFullYear(), today.getMonth(), 1);
+    if (startDateIso) {
+      const parsed = new Date(startDateIso);
+      if (!Number.isNaN(parsed.getTime())) {
+        anchorDate = parsed;
+      }
+    }
+    const anchorMonday = getMondayOfWeek(anchorDate);
+    const startDate = anchorMonday > rollingStartMonday ? anchorMonday : rollingStartMonday;
 
     const grid: Array<
       Array<{
@@ -135,7 +153,9 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
         }
         const label = info
           ? `${isToday ? 'HOY · ' : ''}${iso}: ${info.names.join(', ') || 'Entrenamiento'}${info.checkInOnly ? '' : ` (${info.exercises} ejercicios)`}`
-          : `${isToday ? 'HOY · ' : ''}${iso}: Sin sesión registrada`;
+          : isFuture
+            ? `${iso}: Próximo día del ciclo`
+            : `${isToday ? 'HOY · ' : ''}${iso}: Sin sesión registrada`;
         col.push({ date: iso, level, label, isFuture, isToday });
         iter.setDate(iter.getDate() + 1);
       }
@@ -149,7 +169,7 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
       weeklyStreak: streak,
       totalCompletedSessions: completedCount,
     };
-  }, [logs, checkedInToday]);
+  }, [logs, checkedInToday, startDateIso]);
 
   return (
     <div
@@ -167,7 +187,7 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
           <div>
             <h3 className="text-sm font-bold text-white">Consistencia y Racha</h3>
             <p className="text-xs text-zinc-400">
-              Últimos 90 días · {activeDaysCount} día(s) activos
+              Ciclo de 90 días · {activeDaysCount} día(s) activos
             </p>
           </div>
         </div>
@@ -194,7 +214,7 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
         </div>
       </div>
 
-      {/* Mapa de calor 13 semanas x 7 días con etiquetas de mes y marca de HOY */}
+      {/* Mapa de calor 13 semanas x 7 días */}
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col gap-1.5 min-w-full">
           {/* Fila de meses */}
@@ -230,7 +250,7 @@ export const AthleteConsistencyCard: React.FC<AthleteConsistencyCardProps> = ({
                           cell.isToday ? 'ring-2 ring-white ring-offset-1 ring-offset-zinc-950' : ''
                         } ${
                           cell.isFuture
-                            ? 'border-white/5 bg-transparent opacity-25'
+                            ? 'border-white/5 bg-white/[0.015] opacity-40'
                             : cell.level === 0
                               ? 'border-white/10 bg-white/[0.04]'
                               : 'border-amber-200/60 shadow-[0_0_8px_rgba(245,158,11,0.45)]'
