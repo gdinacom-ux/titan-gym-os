@@ -925,6 +925,92 @@ const app = express();
     }),
   );
 
+  // Self-service athlete registration per tenant (pending gym admin approval)
+  app.post(
+    '/api/auth/register-athlete',
+    asyncHandler(async (req, res) => {
+      const schema = z.object({
+        tenantSlug: z
+          .string()
+          .trim()
+          .min(2, 'Identificador de gimnasio inválido.')
+          .max(60)
+          .regex(/^[a-z0-9-]+$/i, 'Identificador de gimnasio inválido.'),
+        name: z
+          .string()
+          .trim()
+          .min(2, 'El nombre debe tener al menos 2 caracteres.')
+          .max(100)
+          .regex(personNameRegex, 'El nombre solo puede contener letras y espacios.'),
+        email: z.string().trim().email('Ingresa un correo electrónico válido.'),
+        phone: z.string().trim().max(30).optional(),
+        password: strongPasswordSchema,
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos de registro inválidos.');
+      }
+
+      const slug = parsed.data.tenantSlug.toLowerCase();
+      const email = parsed.data.email.toLowerCase();
+
+      const [tenant, existingUser] = await Promise.all([
+        prisma.tenant.findUnique({ where: { slug } }),
+        prisma.user.findUnique({ where: { email } }),
+      ]);
+
+      if (!tenant) {
+        return sendError(res, 404, 'El gimnasio seleccionado no existe.');
+      }
+      if (tenant.status === 'suspended' || tenant.status === 'cancelled') {
+        return sendError(res, 403, 'Este gimnasio no acepta registros en este momento.');
+      }
+      if (existingUser) {
+        return sendError(res, 409, 'Ese correo electrónico ya está registrado en la plataforma.');
+      }
+
+      const userId = `usr-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+      const salt = generatePasswordSalt();
+      const passwordHash = hashPassword(parsed.data.password, salt);
+
+      const createdAthlete = await prisma.user.create({
+        data: {
+          id: userId,
+          tenantId: tenant.id,
+          email,
+          role: 'athlete',
+          name: parsed.data.name.trim(),
+          active: false,
+          mustChangePassword: false,
+          salt,
+          passwordHash,
+          athleteProfile: {
+            phone: parsed.data.phone || '',
+            selfRegistered: true,
+            pendingApproval: true,
+            registeredAt: new Date().toISOString(),
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      await appendAuditLog({
+        tenantId: tenant.id,
+        userId: createdAthlete.id,
+        userEmail: email,
+        action: 'ATHLETE_SELF_REGISTERED',
+        entity: 'User',
+        entityId: createdAthlete.id,
+        ip: getClientIp(req),
+      });
+
+      return res.status(201).json({
+        success: true,
+        gymName: tenant.brandName,
+        message: 'Cuenta creada. Pendiente de aprobación por el gimnasio.',
+      });
+    }),
+  );
   // Self-service multi-tenant gym onboarding wizard (14-day trial)
   app.post(
     '/api/auth/onboarding',

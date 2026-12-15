@@ -206,6 +206,16 @@ export const LoginPage: React.FC = () => {
             >
               {submitting ? 'Verificando credenciales...' : 'Ingresar al gimnasio'}
             </button>
+
+            <div className="pt-1 text-center text-xs text-zinc-400">
+              ¿Eres atleta nuevo?{' '}
+              <Link
+                to={selectedSlug ? `/register/${selectedSlug}` : '/register'}
+                className="font-medium text-amber-400 hover:text-amber-300"
+              >
+                Crea tu cuenta aquí
+              </Link>
+            </div>
           </form>
         </div>
       </div>

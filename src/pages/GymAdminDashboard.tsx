@@ -991,6 +991,19 @@ export const GymAdminDashboard: React.FC = () => {
                           <Plus className="w-4 h-4" />
                           <span>Registrar miembro</span>
                         </button>
+                        {tenant?.slug && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const inviteUrl = window.location.origin + '/register/' + tenant.slug;
+                              void navigator.clipboard?.writeText(inviteUrl);
+                              setNotice('Enlace de auto-registro copiado: ' + inviteUrl);
+                            }}
+                            className="mt-1.5 w-full min-h-[34px] rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1.5"
+                          >
+                            <span>Copiar enlace de registro</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 

@@ -5,6 +5,7 @@ import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal'
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { AthleteRegisterPage } from './pages/AthleteRegisterPage';
 import { useTitanStore } from './store/useTitanStore';
 
 const OnboardingPage = lazy(() =>
@@ -108,6 +109,8 @@ export function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/onboarding" element={<OnboardingPage />} />
+            <Route path="/register" element={<AthleteRegisterPage />} />
+            <Route path="/register/:slug" element={<AthleteRegisterPage />} />
 
             <Route
               path="/athlete/*"
