@@ -35,10 +35,10 @@ export async function generateGymAssistantReply(params: {
   const tenant = params.tenantId
     ? await prisma.tenant.findUnique({
         where: { id: params.tenantId },
-        select: { name: true },
+        select: { brandName: true },
       })
     : null;
-  const gymName = tenant?.name || 'tu gimnasio';
+  const gymName = tenant?.brandName || 'tu gimnasio';
 
   // 1. Cálculo de 1RM y zonas de carga (ej. "80 kg 8 reps" o "100x5")
   const rmMatch =
@@ -88,12 +88,24 @@ export async function generateGymAssistantReply(params: {
     q.includes('cuota') ||
     q.includes('plan actual')
   ) {
-    const profile = await prisma.athleteProfile.findUnique({
-      where: { userId: params.userId },
-      include: { membershipPlan: true },
-    });
+    const [userRecord, latestSub] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: params.userId },
+        select: { role: true, athleteProfile: true },
+      }),
+      prisma.subscription.findFirst({
+        where: { userId: params.userId },
+        orderBy: { createdAt: 'desc' },
+        include: { membershipPlan: true },
+      }),
+    ]);
 
-    if (!profile) {
+    const profileJson =
+      userRecord?.athleteProfile && typeof userRecord.athleteProfile === 'object'
+        ? (userRecord.athleteProfile as Record<string, unknown>)
+        : {};
+
+    if (!latestSub && params.role !== 'athlete') {
       return {
         answer:
           `Estás conectado con rol **${params.role}** en **${gymName}**. Las consultas de vencimiento de membresía aplican a cuentas de atletas.` +
@@ -104,24 +116,34 @@ export async function generateGymAssistantReply(params: {
       };
     }
 
-    const planName = profile.membershipPlan?.name || 'Sin plan asignado';
-    const endDateStr = profile.membershipEndDate
-      ? new Date(profile.membershipEndDate).toLocaleDateString('es-ES', {
+    const planName =
+      latestSub?.membershipPlan?.name ||
+      (typeof profileJson.membershipPlanName === 'string' ? profileJson.membershipPlanName : 'Plan activo del gimnasio');
+    const rawStatus =
+      latestSub?.status ||
+      (typeof profileJson.membershipStatus === 'string' ? profileJson.membershipStatus : 'active');
+    const statusLabel = rawStatus === 'active' ? 'Activa' : rawStatus === 'expired' ? 'Vencida' : rawStatus;
+
+    const rawEnd =
+      latestSub?.expiresAt ||
+      (typeof profileJson.membershipEndDate === 'string' ? profileJson.membershipEndDate : null);
+    const endDateStr = rawEnd
+      ? new Date(rawEnd).toLocaleDateString('es-ES', {
           day: '2-digit',
           month: 'long',
           year: 'numeric',
         })
-      : 'No definida';
+      : 'Consultar en recepción';
 
     return {
       answer:
         `🪪 **Estado de tu Membresía en ${gymName}:**\n` +
         `• **Plan:** ${planName}\n` +
-        `• **Estado:** ${profile.membershipStatus || 'Activo'}\n` +
+        `• **Estado:** ${statusLabel}\n` +
         `• **Vencimiento:** ${endDateStr}\n\n` +
         `Si necesitas renovar o reportar un comprobante, puedes enviárselo directamente al administrador o coach.` +
         afterHoursBanner,
-      suggestions: ['Planes disponibles', 'Enviar al Coach', 'Alternativa de ejercicio'],
+      suggestions: ['Planes disponibles', 'Alternativa de ejercicio', 'Calcular 1RM'],
       escalateRecommended: false,
       isAfterHours,
     };
@@ -139,8 +161,8 @@ export async function generateGymAssistantReply(params: {
     }
 
     const plans = await prisma.membershipPlan.findMany({
-      where: { tenantId: params.tenantId, isActive: true },
-      orderBy: { priceUsd: 'asc' },
+      where: { tenantId: params.tenantId, active: true },
+      orderBy: { price: 'asc' },
     });
 
     if (plans.length === 0) {
@@ -153,7 +175,12 @@ export async function generateGymAssistantReply(params: {
     }
 
     const list = plans
-      .map((p) => `• **${p.name}** (${p.durationDays || 30} días): **$${p.priceUsd.toFixed(2)}**${p.description ? ` — ${p.description}` : ''}`)
+      .map(
+        (p) =>
+          `• **${p.name}** (${p.durationDays || 30} días): **$${p.price.toFixed(2)} ${p.currency || 'USD'}**${
+            p.description ? ` — ${p.description}` : ''
+          }`,
+      )
       .join('\n');
 
     return {
@@ -164,7 +191,7 @@ export async function generateGymAssistantReply(params: {
     };
   }
 
-  // 4. Alternativas de ejercicios por grupo muscular desde ExerciseLibrary
+  // 4. Alternativas de ejercicios por grupo muscular desde Exercise
   if (
     q.includes('alternativa') ||
     q.includes('reemplazo') ||
@@ -207,9 +234,9 @@ export async function generateGymAssistantReply(params: {
       };
     }
 
-    const exercises = await prisma.exerciseLibrary.findMany({
+    const exercises = await prisma.exercise.findMany({
       where: {
-        OR: [{ tenantId: params.tenantId }, { tenantId: null }],
+        OR: [{ tenantId: params.tenantId }, { isGlobal: true }],
         muscleGroup: { contains: matchedGroup.label, mode: 'insensitive' },
       },
       take: 5,
