@@ -57,6 +57,7 @@ import {
   validateImageMagicBytes,
 } from './src/server/storage.ts';
 import { registerBackupAndReportsRoutes } from './src/server/backupAndReports.routes.ts';
+import { generateGymAssistantReply } from './src/server/assistant.service.ts';
 import type {
   AthleteProfile,
   Exercise,
@@ -4523,6 +4524,30 @@ const app = express();
     }),
   );
 
+
+  // --- 24/7 Rule-Based & Tenant-Aware Gym Assistant (Option A - Zero API Cost) ---
+  app.post(
+    '/api/assistant/ask',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        question: z.string().trim().min(1, 'Escribe tu consulta.').max(600),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Consulta inválida.');
+      }
+
+      const reply = await generateGymAssistantReply({
+        userId: req.currentUser!.id,
+        tenantId: req.currentUser!.tenantId,
+        role: req.currentUser!.role,
+        question: parsed.data.question,
+      });
+
+      return res.json({ success: true, ...reply });
+    }),
+  );
 
   // Unknown /api routes always return clean JSON 404
   app.use('/api', (_req, res) => {
