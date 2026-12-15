@@ -366,11 +366,46 @@ export const AthleteApp: React.FC = () => {
     }
   };
 
+  const previousBestByExercise = useMemo(() => {
+    const map = new Map<string, { weightKg: number; reps: string; sets: number; date: string }>();
+    for (const pr of personalRecords) {
+      map.set(pr.exerciseId, {
+        weightKg: pr.weightKg,
+        reps: pr.reps,
+        sets: pr.sets,
+        date: pr.date,
+      });
+    }
+    return map;
+  }, [personalRecords]);
+
   const handleToggleExercise = (prescriptionId: string) => {
     const exists = completedIds.includes(prescriptionId);
     const next = exists ? completedIds.filter((id) => id !== prescriptionId) : [...completedIds, prescriptionId];
     setCompletedIds(next);
     void persistWorkout(next, Boolean(todayData?.todayLog?.completed));
+
+    if (!exists) {
+      const targetPr = prescriptions.find((p) => p.id === prescriptionId);
+      if (targetPr) {
+        const exObj = exerciseMap.get(targetPr.exerciseId) || targetPr.exercise;
+        const exName = exObj?.name || targetPr.exerciseId;
+        const prevBest = previousBestByExercise.get(targetPr.exerciseId);
+        const currentW = Number(targetPr.weightKg) || 0;
+
+        if (currentW > 0 && (!prevBest || currentW > prevBest.weightKg)) {
+          setStatusNotice(`🏆 ¡Nuevo Récord Personal (PR) en ${exName}: ${currentW} kg!`);
+        }
+
+        // Si aún quedan ejercicios pendientes, disparar automáticamente el descanso flotante
+        if (next.length < prescriptions.length) {
+          setActiveTimer({
+            seconds: targetPr.restSec || targetPr.restSeconds || 90,
+            name: exName,
+          });
+        }
+      }
+    }
   };
 
   const handleCompleteSession = async () => {
@@ -773,6 +808,7 @@ export const AthleteApp: React.FC = () => {
                         prescription={pr}
                         exercise={exerciseMap.get(pr.exerciseId) || pr.exercise}
                         completed={completedIds.includes(pr.id)}
+                        previousBest={previousBestByExercise.get(pr.exerciseId) || null}
                         onToggleComplete={() => handleToggleExercise(pr.id)}
                         onStartRest={(sec, name) => setActiveTimer({ seconds: sec, name })}
                       />
