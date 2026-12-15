@@ -38,6 +38,7 @@ import { ResetPasswordModal, type ResetPasswordTarget } from '../components/Rese
 import { validateStrongPassword } from '../lib/passwordPolicy';
 import { uploadImageFile } from '../lib/uploadImage';
 import { useTitanStore } from '../store/useTitanStore';
+import { TenantInviteQrModal } from '../components/TenantInviteQrModal';
 import type { AuditLog, Exercise, MembershipPlan, Program, Role, Tenant, User } from '../types/titan';
 
 type AdminSection = 'dashboard' | 'analytics' | 'reports' | 'backup' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
@@ -81,6 +82,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [userPage, setUserPage] = useState(1);
   const [userPageSize, setUserPageSize] = useState(15);
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+  const [showInviteQrModal, setShowInviteQrModal] = useState(false);
   const [creatingUser, setCreatingUser] = useState(false);
 
   useEffect(() => {
@@ -992,7 +994,8 @@ export const GymAdminDashboard: React.FC = () => {
                           <span>Registrar miembro</span>
                         </button>
                         {tenant?.slug && (
-                          <button
+                          <>
+<button
                             type="button"
                             onClick={() => {
                               const inviteUrl = window.location.origin + '/register/' + tenant.slug;
@@ -1003,6 +1006,14 @@ export const GymAdminDashboard: React.FC = () => {
                           >
                             <span>Copiar enlace de registro</span>
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowInviteQrModal(true)}
+                            className="mt-1.5 w-full min-h-[34px] rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-[11px] font-semibold text-amber-300 flex items-center justify-center gap-1.5"
+                          >
+                            <span>Generar QR con logo</span>
+                          </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1945,6 +1956,13 @@ export const GymAdminDashboard: React.FC = () => {
           )}
         </main>
       </div>
+
+      {showInviteQrModal && tenant && (
+        <TenantInviteQrModal
+          tenant={tenant}
+          onClose={() => setShowInviteQrModal(false)}
+        />
+      )}
 
       <AthleteBillingModal
         athlete={billingAthlete}
