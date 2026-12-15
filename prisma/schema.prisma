@@ -319,3 +319,21 @@ model GymAudioTrack {
   @@index([tenantId, isActive])
   @@index([tenantId, createdAt])
 }
+
+model GymAssistantKnowledge {
+  id          String    @id @default(uuid())
+  tenantId    String
+  category    String    @default("Horarios")
+  title       String
+  keywords    String[]
+  answer      String
+  imageUrl    String?
+  storagePath String?
+  active      Boolean   @default(true)
+  validUntil  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId, active])
+  @@index([tenantId, createdAt])
+}

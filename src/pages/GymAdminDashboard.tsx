@@ -28,6 +28,7 @@ import { BackupRestoreTab } from '../components/BackupRestoreTab';
 import { ReportsAnalyticsTab } from '../components/ReportsAnalyticsTab';
 import { BrandHeader } from '../components/BrandHeader';
 import { ChatPanel } from '../components/ChatPanel';
+import { AssistantKnowledgeManager } from '../components/AssistantKnowledgeManager';
 import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
 import { GymMusicManager } from '../components/GymMusicManager';
 import { GymMusicPlayer } from '../components/GymMusicPlayer';
@@ -1788,7 +1789,12 @@ export const GymAdminDashboard: React.FC = () => {
           )}
 
           {/* MESSAGES */}
-          {section === 'messages' && <ChatPanel />}
+          {section === 'messages' && (
+            <div>
+              <AssistantKnowledgeManager onNotice={setNotice} />
+              <ChatPanel />
+            </div>
+          )}
 
           {/* WHITE-LABEL BRANDING & GYM SETTINGS */}
           {section === 'branding' && (

@@ -57,7 +57,7 @@ import {
   validateImageMagicBytes,
 } from './src/server/storage.ts';
 import { registerBackupAndReportsRoutes } from './src/server/backupAndReports.routes.ts';
-import { generateGymAssistantReply } from './src/server/assistant.service.ts';
+import { generateGymAssistantReply, getAssistantQuickSuggestions } from './src/server/assistant.service.ts';
 import type {
   AthleteProfile,
   Exercise,
@@ -4546,6 +4546,164 @@ const app = express();
       });
 
       return res.json({ success: true, ...reply });
+    }),
+  );
+
+  app.get(
+    '/api/assistant/suggestions',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const suggestions = await getAssistantQuickSuggestions(req.currentUser!.tenantId);
+      return res.json({ suggestions });
+    }),
+  );
+
+  app.get(
+    '/api/assistant/knowledge',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const targetTenantId =
+        req.currentUser!.role === 'super_admin' && typeof req.query.tenantId === 'string'
+          ? req.query.tenantId
+          : req.currentUser!.tenantId;
+
+      if (!targetTenantId) {
+        return res.json({ items: [] });
+      }
+
+      const items = await prisma.gymAssistantKnowledge.findMany({
+        where: { tenantId: targetTenantId },
+        orderBy: [{ active: 'desc' }, { createdAt: 'desc' }],
+      });
+
+      return res.json({ items });
+    }),
+  );
+
+  app.post(
+    '/api/assistant/knowledge',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        category: z.string().trim().min(2).max(40).default('Horarios'),
+        title: z.string().trim().min(2, 'El título es obligatorio.').max(80),
+        keywords: z.string().trim().min(2, 'Agrega al menos una palabra clave.').max(300),
+        answer: z.string().trim().min(3, 'Escribe la respuesta del asistente.').max(2000),
+        imageDataUrl: z.string().optional(),
+        imageUrl: z.string().trim().url().optional().or(z.literal('')),
+        validUntil: z.string().optional().nullable(),
+        tenantId: z.string().uuid().optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
+      }
+
+      const targetTenantId =
+        req.currentUser!.role === 'super_admin' && parsed.data.tenantId
+          ? parsed.data.tenantId
+          : req.currentUser!.tenantId;
+
+      if (!targetTenantId) {
+        return sendError(res, 400, 'No se pudo determinar el gimnasio destino.');
+      }
+
+      let finalImageUrl: string | null = parsed.data.imageUrl ? parsed.data.imageUrl : null;
+      let storagePath: string | null = null;
+
+      if (parsed.data.imageDataUrl) {
+        const match = parsed.data.imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (!match) {
+          return sendError(res, 400, 'Formato de imagen inválido. Usa PNG, JPG, WEBP o GIF.');
+        }
+        const buffer = Buffer.from(match[2], 'base64');
+        if (buffer.length > 3 * 1024 * 1024) {
+          return sendError(res, 400, 'La imagen supera el límite máximo de 3 MB.');
+        }
+        const sig = validateImageMagicBytes(buffer);
+        if (!sig) {
+          return sendError(res, 400, 'Archivo no reconocido como imagen válida (PNG, JPG, WEBP o GIF).');
+        }
+        finalImageUrl = await uploadToSupabaseStorage({
+          buffer,
+          contentType: sig.contentType,
+          folder: `assistant-kb/${targetTenantId}`,
+          extension: sig.extension,
+        });
+        const marker = '/titan-media/';
+        const idx = finalImageUrl.indexOf(marker);
+        if (idx >= 0) {
+          storagePath = finalImageUrl.slice(idx + marker.length);
+        }
+      }
+
+      const keywordsList = parsed.data.keywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter((k) => k.length >= 2);
+
+      const validUntilDate =
+        parsed.data.validUntil && parsed.data.validUntil.trim()
+          ? new Date(`${parsed.data.validUntil.trim()}T23:59:59.000Z`)
+          : null;
+
+      const created = await prisma.gymAssistantKnowledge.create({
+        data: {
+          tenantId: targetTenantId,
+          category: parsed.data.category,
+          title: parsed.data.title,
+          keywords: keywordsList.length > 0 ? keywordsList : [parsed.data.title.toLowerCase()],
+          answer: parsed.data.answer,
+          imageUrl: finalImageUrl,
+          storagePath,
+          active: true,
+          validUntil: validUntilDate && !Number.isNaN(validUntilDate.getTime()) ? validUntilDate : null,
+        },
+      });
+
+      return res.status(201).json({ success: true, item: created });
+    }),
+  );
+
+  app.patch(
+    '/api/assistant/knowledge/:id',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const existing = await prisma.gymAssistantKnowledge.findUnique({ where: { id: req.params.id } });
+      if (!existing) return sendError(res, 404, 'Ficha no encontrada.');
+      if (req.currentUser!.role !== 'super_admin' && existing.tenantId !== req.currentUser!.tenantId) {
+        return sendError(res, 403, 'Sin permiso sobre esta ficha.');
+      }
+
+      const active = typeof req.body?.active === 'boolean' ? req.body.active : !existing.active;
+      const updated = await prisma.gymAssistantKnowledge.update({
+        where: { id: existing.id },
+        data: { active },
+      });
+
+      return res.json({ success: true, item: updated });
+    }),
+  );
+
+  app.delete(
+    '/api/assistant/knowledge/:id',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const existing = await prisma.gymAssistantKnowledge.findUnique({ where: { id: req.params.id } });
+      if (!existing) return sendError(res, 404, 'Ficha no encontrada.');
+      if (req.currentUser!.role !== 'super_admin' && existing.tenantId !== req.currentUser!.tenantId) {
+        return sendError(res, 403, 'Sin permiso sobre esta ficha.');
+      }
+
+      if (existing.storagePath) {
+        await deleteFromSupabaseStorage(existing.storagePath);
+      }
+      await prisma.gymAssistantKnowledge.delete({ where: { id: existing.id } });
+      return res.json({ success: true });
     }),
   );
 

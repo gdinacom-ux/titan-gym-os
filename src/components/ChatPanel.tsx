@@ -14,6 +14,7 @@ interface BotChatItem {
   id: string;
   sender: 'user' | 'bot';
   body: string;
+  imageUrl?: string | null;
   createdAt: string;
   suggestions?: string[];
   escalateRecommended?: boolean;
@@ -22,6 +23,7 @@ interface BotChatItem {
 
 interface AssistantApiResponse {
   answer: string;
+  imageUrl?: string | null;
   suggestions?: string[];
   escalateRecommended?: boolean;
   isAfterHours?: boolean;
@@ -69,6 +71,17 @@ export const ChatPanel: React.FC = () => {
       })
       .catch((err) => {
         if (mounted) setError(err instanceof Error ? err.message : 'Error cargando contactos');
+      });
+
+    apiFetch<{ suggestions?: string[] }>('/api/assistant/suggestions')
+      .then((res) => {
+        if (!mounted || !res.suggestions || res.suggestions.length === 0) return;
+        setBotMessages((prev) =>
+          prev.map((m, idx) => (idx === 0 ? { ...m, suggestions: res.suggestions } : m)),
+        );
+      })
+      .catch(() => {
+        // ignore optional suggestions fetch error
       });
     return () => {
       mounted = false;
@@ -148,6 +161,7 @@ export const ChatPanel: React.FC = () => {
           id: `b-${Date.now()}`,
           sender: 'bot',
           body: res.answer,
+          imageUrl: res.imageUrl || null,
           createdAt: new Date().toISOString(),
           suggestions: res.suggestions,
           escalateRecommended: res.escalateRecommended,
@@ -368,6 +382,16 @@ export const ChatPanel: React.FC = () => {
                       }`}
                       style={mine ? { backgroundColor: 'var(--titan-primary)' } : undefined}
                     >
+                      {bm.imageUrl && (
+                        <a href={bm.imageUrl} target="_blank" rel="noopener noreferrer" className="block">
+                          <img
+                            src={bm.imageUrl}
+                            alt="Flyer informativo"
+                            referrerPolicy="no-referrer"
+                            className="rounded-xl max-h-60 w-full object-contain bg-black/40 border border-white/10"
+                          />
+                        </a>
+                      )}
                       <div className="space-y-1">{renderFormattedBody(bm.body)}</div>
 
                       {!mine && bm.suggestions && bm.suggestions.length > 0 && (

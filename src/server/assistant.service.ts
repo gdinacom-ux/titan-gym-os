@@ -2,6 +2,7 @@ import { prisma } from './prisma.ts';
 
 export interface AssistantReply {
   answer: string;
+  imageUrl?: string | null;
   suggestions: string[];
   escalateRecommended: boolean;
   isAfterHours: boolean;
@@ -20,6 +21,26 @@ function checkAfterHours(now: Date = new Date()): boolean {
   return hour >= 21 || hour < 6;
 }
 
+export async function getActiveTenantKnowledge(tenantId: string | null) {
+  if (!tenantId) return [];
+  const now = new Date();
+  return prisma.gymAssistantKnowledge.findMany({
+    where: {
+      tenantId,
+      active: true,
+      OR: [{ validUntil: null }, { validUntil: { gt: now } }],
+    },
+    orderBy: [{ category: 'asc' }, { createdAt: 'desc' }],
+  });
+}
+
+export async function getAssistantQuickSuggestions(tenantId: string | null): Promise<string[]> {
+  const knowledge = await getActiveTenantKnowledge(tenantId);
+  const customTitles = knowledge.slice(0, 3).map((k) => k.title);
+  const base = ['Mi membresía', 'Alternativa de ejercicio', 'Calcular 1RM', 'Planes disponibles'];
+  return Array.from(new Set([...customTitles, ...base])).slice(0, 6);
+}
+
 export async function generateGymAssistantReply(params: {
   userId: string;
   tenantId: string | null;
@@ -32,15 +53,71 @@ export async function generateGymAssistantReply(params: {
     ? '\n\n🌙 *Nota nocturna (21:00 – 06:00):* Tu coach humano descansará hasta primera hora, pero si necesitas ajuste personalizado puedes presionar **"Enviar al Coach"** para dejárselo listo en su bandeja.'
     : '';
 
-  const tenant = params.tenantId
-    ? await prisma.tenant.findUnique({
-        where: { id: params.tenantId },
-        select: { brandName: true },
-      })
-    : null;
-  const gymName = tenant?.brandName || 'tu gimnasio';
+  const [tenant, activeKnowledge] = await Promise.all([
+    params.tenantId
+      ? prisma.tenant.findUnique({
+          where: { id: params.tenantId },
+          select: { brandName: true },
+        })
+      : Promise.resolve(null),
+    getActiveTenantKnowledge(params.tenantId),
+  ]);
 
-  // 1. Cálculo de 1RM y zonas de carga (ej. "80 kg 8 reps" o "100x5")
+  const gymName = tenant?.brandName || 'tu gimnasio';
+  const defaultSuggestions = await getAssistantQuickSuggestions(params.tenantId);
+
+  // 0. Prioridad 1: Fichas personalizadas del gimnasio (Horarios, Promociones, Flyers, FAQ)
+  if (activeKnowledge.length > 0 && q.length >= 2) {
+    let bestItem: (typeof activeKnowledge)[number] | null = null;
+    let bestScore = 0;
+
+    for (const item of activeKnowledge) {
+      let score = 0;
+      const normTitle = normalizeText(item.title);
+      const normCat = normalizeText(item.category);
+
+      if (q === normTitle) score += 10;
+      else if (normTitle.length >= 4 && (q.includes(normTitle) || normTitle.includes(q))) score += 6;
+
+      if (normCat.length >= 4 && q.includes(normCat)) score += 3;
+
+      for (const kw of item.keywords) {
+        const normKw = normalizeText(kw);
+        if (normKw.length >= 3 && q.includes(normKw)) {
+          score += 4;
+        }
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = item;
+      }
+    }
+
+    if (bestItem && bestScore >= 3) {
+      const validNote = bestItem.validUntil
+        ? `\n\n⏳ *Vigente hasta:* ${new Date(bestItem.validUntil).toLocaleDateString('es-ES', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+          })}`
+        : '';
+
+      return {
+        answer:
+          `📌 **${bestItem.title}** (${bestItem.category})\n\n` +
+          `${bestItem.answer}` +
+          validNote +
+          afterHoursBanner,
+        imageUrl: bestItem.imageUrl || null,
+        suggestions: defaultSuggestions,
+        escalateRecommended: false,
+        isAfterHours,
+      };
+    }
+  }
+
+  // 1. Cálculo de 1RM y zonas de carga
   const rmMatch =
     q.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilos|lb|libras)?\s*(?:x|a|por|en|con)?\s*(\d{1,2})\s*(?:rep|reps|repeticiones)/i) ||
     q.match(/(\d+(?:[.,]\d+)?)\s*x\s*(\d{1,2})/i);
@@ -62,7 +139,7 @@ export async function generateGymAssistantReply(params: {
           `• **Hipertrofia (75% · 8–12 reps):** ~${hypertrophy75} kg\n` +
           `• **Resistencia / Técnica (65% · 12–15 reps):** ~${endurance65} kg` +
           afterHoursBanner,
-        suggestions: ['¿Cuánto debo descansar?', 'Alternativa de ejercicio', 'Mi membresía'],
+        suggestions: defaultSuggestions,
         escalateRecommended: false,
         isAfterHours,
       };
@@ -72,7 +149,7 @@ export async function generateGymAssistantReply(params: {
       answer:
         `🧮 Escríbeme el peso y las repeticiones que hiciste (por ejemplo: **"80 kg a 8 reps"** o **"100x5"**) y te calculo al instante tu 1RM estimado y tus cargas de trabajo.` +
         afterHoursBanner,
-      suggestions: ['80 kg a 8 reps', '60 kg a 10 reps', '¿Cuánto debo descansar?'],
+      suggestions: ['80 kg a 8 reps', '60 kg a 10 reps', ...defaultSuggestions.slice(0, 2)],
       escalateRecommended: false,
       isAfterHours,
     };
@@ -110,7 +187,7 @@ export async function generateGymAssistantReply(params: {
         answer:
           `Estás conectado con rol **${params.role}** en **${gymName}**. Las consultas de vencimiento de membresía aplican a cuentas de atletas.` +
           afterHoursBanner,
-        suggestions: ['Planes disponibles', 'Alternativa de ejercicio'],
+        suggestions: defaultSuggestions,
         escalateRecommended: false,
         isAfterHours,
       };
@@ -143,7 +220,7 @@ export async function generateGymAssistantReply(params: {
         `• **Vencimiento:** ${endDateStr}\n\n` +
         `Si necesitas renovar o reportar un comprobante, puedes enviárselo directamente al administrador o coach.` +
         afterHoursBanner,
-      suggestions: ['Planes disponibles', 'Alternativa de ejercicio', 'Calcular 1RM'],
+      suggestions: defaultSuggestions,
       escalateRecommended: false,
       isAfterHours,
     };
@@ -154,7 +231,7 @@ export async function generateGymAssistantReply(params: {
     if (!params.tenantId) {
       return {
         answer: 'No tienes un gimnasio asociado para consultar planes.',
-        suggestions: ['Calcular 1RM', '¿Cuánto debo descansar?'],
+        suggestions: defaultSuggestions,
         escalateRecommended: false,
         isAfterHours,
       };
@@ -168,7 +245,7 @@ export async function generateGymAssistantReply(params: {
     if (plans.length === 0) {
       return {
         answer: `Actualmente **${gymName}** no tiene planes públicos listados. Escribe al administrador para solicitar información personalizada.` + afterHoursBanner,
-        suggestions: ['Mi membresía', 'Alternativa de ejercicio'],
+        suggestions: defaultSuggestions,
         escalateRecommended: true,
         isAfterHours,
       };
@@ -185,7 +262,7 @@ export async function generateGymAssistantReply(params: {
 
     return {
       answer: `💳 **Planes Activos en ${gymName}:**\n${list}` + afterHoursBanner,
-      suggestions: ['Mi membresía', 'Alternativa de ejercicio', 'Calcular 1RM'],
+      suggestions: defaultSuggestions,
       escalateRecommended: false,
       isAfterHours,
     };
@@ -248,7 +325,7 @@ export async function generateGymAssistantReply(params: {
         answer:
           `Para **${matchedGroup.label}**, puedes sustituir con variantes libres (mancuernas, barra o peso corporal) manteniendo el mismo rango de repeticiones y esfuerzo (RPE 7–8).` +
           afterHoursBanner,
-        suggestions: ['Calcular 1RM', '¿Cuánto debo descansar?', 'Mi membresía'],
+        suggestions: defaultSuggestions,
         escalateRecommended: false,
         isAfterHours,
       };
@@ -263,13 +340,13 @@ export async function generateGymAssistantReply(params: {
         `🔄 **Opciones disponibles para ${matchedGroup.label} en ${gymName}:**\n${formatted}\n\n` +
         `💡 *Tip:* Usa el temporizador de descanso en tu rutina para mantener la intensidad.` +
         afterHoursBanner,
-      suggestions: ['¿Cuánto debo descansar?', 'Calcular 1RM', 'Alternativa pierna'],
+      suggestions: defaultSuggestions,
       escalateRecommended: false,
       isAfterHours,
     };
   }
 
-  // 5. Descansos entre series, RPE, dolor o dudas generales de entrenamiento
+  // 5. Descansos entre series, RPE, dolor o dudas generales
   if (q.includes('descanso') || q.includes('cuanto tiempo') || q.includes('segundos') || q.includes('rpe')) {
     return {
       answer:
@@ -279,7 +356,7 @@ export async function generateGymAssistantReply(params: {
         `• **Accesorios / Metabólico (12–20 reps):** 45 a 60 seg de descanso.\n` +
         `• **RPE 8:** Significa terminar la serie sintiendo que podías hacer **2 repeticiones más** con buena técnica.` +
         afterHoursBanner,
-      suggestions: ['Calcular 1RM', 'Alternativa de ejercicio', 'Mi membresía'],
+      suggestions: defaultSuggestions,
       escalateRecommended: false,
       isAfterHours,
     };
@@ -291,7 +368,7 @@ export async function generateGymAssistantReply(params: {
         `🩺 **Seguridad ante todo:** Si sientes dolor agudo o articular (no fatiga muscular normal), **detén ese ejercicio de inmediato** y baja la carga.\n` +
         `Te recomiendo dejarle un mensaje directo a tu coach para que adapte ese movimiento en tu programa.` +
         afterHoursBanner,
-      suggestions: ['Alternativa de ejercicio', '¿Cuánto debo descansar?'],
+      suggestions: defaultSuggestions,
       escalateRecommended: true,
       isAfterHours,
     };
@@ -302,12 +379,14 @@ export async function generateGymAssistantReply(params: {
     answer:
       `👋 ¡Hola! Soy el **Asistente 24/7 de ${gymName}**.\n` +
       `Puedo ayudarte al instante con:\n` +
+      (activeKnowledge.length > 0
+        ? `• **Información oficial del gym:** ${activeKnowledge.map((k) => k.title).join(', ')}.\n`
+        : '') +
       `• **Tu membresía:** estado y fecha de vencimiento.\n` +
       `• **Alternativas de ejercicios:** si una máquina está ocupada.\n` +
-      `• **Cálculo de 1RM y cargas:** dime peso y repeticiones (ej. *"80 kg a 8 reps"*).\n` +
-      `• **Descansos, RPE y planes** del gimnasio.` +
+      `• **Cálculo de 1RM y cargas:** dime peso y repeticiones (ej. *"80 kg a 8 reps"*).` +
       afterHoursBanner,
-    suggestions: ['Mi membresía', 'Alternativa de ejercicio', 'Calcular 1RM', 'Planes disponibles'],
+    suggestions: defaultSuggestions,
     escalateRecommended: isAfterHours,
     isAfterHours,
   };
