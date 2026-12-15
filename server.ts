@@ -4276,121 +4276,6 @@ const app = express();
 
   registerBackupAndReportsRoutes(app, { requireAuth, requireRoles });
 
-  // Unknown /api routes always return clean JSON 404
-  app.use('/api', (_req, res) => {
-    return sendError(res, 404, 'Endpoint no encontrado.');
-  });
-
-  // Global Express Error Handler (never leaks internal Prisma/SQL traces to clients)
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const prismaCode =
-      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    console.error('[TITAN API Error]', prismaCode || '', err instanceof Error ? err.message : err);
-
-    if (prismaCode === 'P2002') {
-      return sendError(res, 409, 'Ya existe un registro con los mismos datos únicos.');
-    }
-    if (prismaCode === 'P2025') {
-      return sendError(res, 404, 'El registro solicitado no existe.');
-    }
-    if (prismaCode === 'P1000' || prismaCode === '28P01' || prismaCode === 'P1010') {
-      return sendError(
-        res,
-        503,
-        'Credenciales de base de datos inválidas en DATABASE_URL. Verifica la contraseña de PostgreSQL en Supabase.',
-      );
-    }
-    if (prismaCode === 'P1001' || prismaCode === 'P1002' || prismaCode === 'P2024') {
-      return sendError(res, 503, 'Servicio de base de datos temporalmente no disponible. Intenta nuevamente.');
-    }
-    return sendError(res, 500, 'Error interno del servidor.');
-  });
-
-  // Mount Vite in dev or serve dist/ in production (supports both tsx server.ts and node dist/server.js)
-  if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
-      appType: 'spa',
-    });
-    app.get('/@vite/client', (req, res, next) => {
-      delete req.headers['accept-encoding'];
-      delete req.headers['if-none-match'];
-      delete req.headers['if-modified-since'];
-      const chunks: Buffer[] = [];
-      const origWrite = res.write.bind(res);
-      const origEnd = res.end.bind(res);
-
-      res.write = ((chunk: unknown, encoding?: unknown, cb?: unknown) => {
-        if (chunk) {
-          chunks.push(
-            Buffer.isBuffer(chunk)
-              ? chunk
-              : Buffer.from(String(chunk), (typeof encoding === 'string' ? encoding : 'utf8') as BufferEncoding),
-          );
-        }
-        if (typeof encoding === 'function') (encoding as () => void)();
-        else if (typeof cb === 'function') (cb as () => void)();
-        return true;
-      }) as typeof res.write;
-
-      res.end = ((chunk?: unknown, encoding?: unknown, cb?: unknown) => {
-        if (chunk && typeof chunk !== 'function') {
-          chunks.push(
-            Buffer.isBuffer(chunk)
-              ? chunk
-              : Buffer.from(String(chunk), (typeof encoding === 'string' ? encoding : 'utf8') as BufferEncoding),
-          );
-        }
-        res.write = origWrite;
-        res.end = origEnd;
-        const callback = typeof chunk === 'function' ? chunk : typeof encoding === 'function' ? encoding : cb;
-        if (res.statusCode === 304 || chunks.length === 0) {
-          return origEnd(callback as (() => void) | undefined);
-        }
-        const raw = Buffer.concat(chunks).toString('utf8');
-        const patched = raw
-          .replace(/transport\.connect\(createHMRHandler\(handleMessage\)\);?/g, '/* HMR disabled */')
-          .replace(/setupForwardConsoleHandler\(transport,\s*forwardConsole\);?/g, '/* forwardConsole disabled */')
-          .replace(/else throw new SendBeforeConnectError\([^)]*\);?/g, 'else return;');
-        const out = Buffer.from(patched, 'utf8');
-        res.removeHeader('Content-Length');
-        res.setHeader('Content-Length', String(out.length));
-        return origEnd(out, callback as (() => void) | undefined);
-      }) as typeof res.end;
-
-      return vite.middlewares(req, res, next);
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = fs.existsSync(path.join(__dirname, 'index.html'))
-      ? __dirname
-      : path.resolve(__dirname, 'dist');
-    app.use(
-      express.static(distPath, {
-        setHeaders(res, filePath) {
-          if (
-            filePath.endsWith('index.html') ||
-            filePath.endsWith('sw.js') ||
-            filePath.endsWith('manifest.webmanifest')
-          ) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          }
-        },
-      }),
-    );
-    app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`TITAN GYM OS running on http://0.0.0.0:${PORT}`);
-  });
-
   // --- Gym Motivation Audio Tracks (MP3 rotativos en Supabase + Streams externos) ---
   const MAX_MP3_TRACKS_PER_TENANT = 15;
   const MAX_MP3_FILE_BYTES = 15 * 1024 * 1024; // 15 MB por pista
@@ -4613,6 +4498,122 @@ const app = express();
       return res.json({ success: true, message: 'Pista eliminada y espacio liberado.' });
     }),
   );
+
+
+  // Unknown /api routes always return clean JSON 404
+  app.use('/api', (_req, res) => {
+    return sendError(res, 404, 'Endpoint no encontrado.');
+  });
+
+  // Global Express Error Handler (never leaks internal Prisma/SQL traces to clients)
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const prismaCode =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    console.error('[TITAN API Error]', prismaCode || '', err instanceof Error ? err.message : err);
+
+    if (prismaCode === 'P2002') {
+      return sendError(res, 409, 'Ya existe un registro con los mismos datos únicos.');
+    }
+    if (prismaCode === 'P2025') {
+      return sendError(res, 404, 'El registro solicitado no existe.');
+    }
+    if (prismaCode === 'P1000' || prismaCode === '28P01' || prismaCode === 'P1010') {
+      return sendError(
+        res,
+        503,
+        'Credenciales de base de datos inválidas en DATABASE_URL. Verifica la contraseña de PostgreSQL en Supabase.',
+      );
+    }
+    if (prismaCode === 'P1001' || prismaCode === 'P1002' || prismaCode === 'P2024') {
+      return sendError(res, 503, 'Servicio de base de datos temporalmente no disponible. Intenta nuevamente.');
+    }
+    return sendError(res, 500, 'Error interno del servidor.');
+  });
+
+  // Mount Vite in dev or serve dist/ in production (supports both tsx server.ts and node dist/server.js)
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false, ws: false },
+      appType: 'spa',
+    });
+    app.get('/@vite/client', (req, res, next) => {
+      delete req.headers['accept-encoding'];
+      delete req.headers['if-none-match'];
+      delete req.headers['if-modified-since'];
+      const chunks: Buffer[] = [];
+      const origWrite = res.write.bind(res);
+      const origEnd = res.end.bind(res);
+
+      res.write = ((chunk: unknown, encoding?: unknown, cb?: unknown) => {
+        if (chunk) {
+          chunks.push(
+            Buffer.isBuffer(chunk)
+              ? chunk
+              : Buffer.from(String(chunk), (typeof encoding === 'string' ? encoding : 'utf8') as BufferEncoding),
+          );
+        }
+        if (typeof encoding === 'function') (encoding as () => void)();
+        else if (typeof cb === 'function') (cb as () => void)();
+        return true;
+      }) as typeof res.write;
+
+      res.end = ((chunk?: unknown, encoding?: unknown, cb?: unknown) => {
+        if (chunk && typeof chunk !== 'function') {
+          chunks.push(
+            Buffer.isBuffer(chunk)
+              ? chunk
+              : Buffer.from(String(chunk), (typeof encoding === 'string' ? encoding : 'utf8') as BufferEncoding),
+          );
+        }
+        res.write = origWrite;
+        res.end = origEnd;
+        const callback = typeof chunk === 'function' ? chunk : typeof encoding === 'function' ? encoding : cb;
+        if (res.statusCode === 304 || chunks.length === 0) {
+          return origEnd(callback as (() => void) | undefined);
+        }
+        const raw = Buffer.concat(chunks).toString('utf8');
+        const patched = raw
+          .replace(/transport\.connect\(createHMRHandler\(handleMessage\)\);?/g, '/* HMR disabled */')
+          .replace(/setupForwardConsoleHandler\(transport,\s*forwardConsole\);?/g, '/* forwardConsole disabled */')
+          .replace(/else throw new SendBeforeConnectError\([^)]*\);?/g, 'else return;');
+        const out = Buffer.from(patched, 'utf8');
+        res.removeHeader('Content-Length');
+        res.setHeader('Content-Length', String(out.length));
+        return origEnd(out, callback as (() => void) | undefined);
+      }) as typeof res.end;
+
+      return vite.middlewares(req, res, next);
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = fs.existsSync(path.join(__dirname, 'index.html'))
+      ? __dirname
+      : path.resolve(__dirname, 'dist');
+    app.use(
+      express.static(distPath, {
+        setHeaders(res, filePath) {
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      }),
+    );
+    app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`TITAN GYM OS running on http://0.0.0.0:${PORT}`);
+  });
 
   // Graceful shutdown for Render / zero-downtime redeploys
   let shuttingDown = false;
