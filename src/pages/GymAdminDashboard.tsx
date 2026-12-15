@@ -12,6 +12,7 @@ import {
   KeyRound,
   LayoutDashboard,
   MessageSquare,
+  Music,
   Palette,
   Pencil,
   Plus,
@@ -28,6 +29,8 @@ import { ReportsAnalyticsTab } from '../components/ReportsAnalyticsTab';
 import { BrandHeader } from '../components/BrandHeader';
 import { ChatPanel } from '../components/ChatPanel';
 import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
+import { GymMusicManager } from '../components/GymMusicManager';
+import { GymMusicPlayer } from '../components/GymMusicPlayer';
 import { PasswordRequirements } from '../components/PasswordRequirements';
 import { PerformanceChart } from '../components/PerformanceChart';
 import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
@@ -41,7 +44,7 @@ import { useTitanStore } from '../store/useTitanStore';
 import { TenantInviteQrModal } from '../components/TenantInviteQrModal';
 import type { AuditLog, Exercise, MembershipPlan, Program, Role, Tenant, User } from '../types/titan';
 
-type AdminSection = 'dashboard' | 'analytics' | 'reports' | 'backup' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'messages' | 'branding' | 'audit';
+type AdminSection = 'dashboard' | 'analytics' | 'reports' | 'backup' | 'athletes' | 'plans' | 'programs' | 'exercises' | 'music' | 'messages' | 'branding' | 'audit';
 
 interface DashboardPayload {
   kpis: {
@@ -105,6 +108,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [editUserActive, setEditUserActive] = useState(true);
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
   const [resetPasswordTarget, setResetPasswordTarget] = useState<ResetPasswordTarget | null>(null);
+  const [musicRefreshKey, setMusicRefreshKey] = useState(0);
 
   // Create user form
   const [newName, setNewName] = useState('');
@@ -571,6 +575,7 @@ export const GymAdminDashboard: React.FC = () => {
     { id: 'plans', label: 'Planes', icon: CreditCard, hideForStaff: true },
     { id: 'programs', label: 'Programas', icon: Dumbbell, hideForStaff: true },
     { id: 'exercises', label: 'Biblioteca de Ejercicios', icon: Dumbbell, hideForStaff: true },
+    { id: 'music', label: 'Música', icon: Music, hideForStaff: true },
     { id: 'messages', label: 'Mensajes', icon: MessageSquare, hideForStaff: true },
     { id: 'branding', label: 'Personalización', icon: Palette, hideForStaff: true },
     { id: 'audit', label: 'Auditoría', icon: Shield, hideForStaff: true },
@@ -1930,6 +1935,13 @@ export const GymAdminDashboard: React.FC = () => {
             </form>
           )}
 
+          {section === 'music' && (
+            <GymMusicManager
+              onNotice={setNotice}
+              onTracksUpdated={() => setMusicRefreshKey((k) => k + 1)}
+            />
+          )}
+
           {/* AUDIT LOGS */}
           {section === 'audit' && (
             <div
@@ -1974,6 +1986,8 @@ export const GymAdminDashboard: React.FC = () => {
           void loadAll();
         }}
       />
+
+      <GymMusicPlayer refreshTrigger={musicRefreshKey} />
 
       <ResetPasswordModal
         targetUser={resetPasswordTarget}

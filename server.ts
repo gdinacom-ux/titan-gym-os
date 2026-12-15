@@ -49,7 +49,13 @@ import {
   type JwtPayload,
 } from './src/server/services/auth.service.ts';
 import { mailService } from './src/server/services/mail.service.ts';
-import { uploadToSupabaseStorage, validateImageMagicBytes } from './src/server/storage.ts';
+import {
+  deleteFromSupabaseStorage,
+  uploadAudioToSupabaseStorage,
+  uploadToSupabaseStorage,
+  validateAudioMagicBytes,
+  validateImageMagicBytes,
+} from './src/server/storage.ts';
 import { registerBackupAndReportsRoutes } from './src/server/backupAndReports.routes.ts';
 import type {
   AthleteProfile,
@@ -266,7 +272,8 @@ const app = express();
   // Payload limits: 2 MB default; 15 MB reserved exclusively for media upload endpoints
   const defaultJsonParser = express.json({ limit: '2mb' });
   const uploadJsonParser = express.json({ limit: '15mb' });
-  const LARGE_UPLOAD_PATHS = new Set(['/api/uploads/image', '/api/exercises/bulk-item']);
+  const audioUploadJsonParser = express.json({ limit: '22mb' });
+  const LARGE_UPLOAD_PATHS = new Set(['/api/uploads/image', '/api/exercises/bulk-item', '/api/audio-tracks/upload']);
   app.use((req, res, next) => {
     if (LARGE_UPLOAD_PATHS.has(req.path)) {
       return next();
@@ -4383,6 +4390,229 @@ const app = express();
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`TITAN GYM OS running on http://0.0.0.0:${PORT}`);
   });
+
+  // --- Gym Motivation Audio Tracks (MP3 rotativos en Supabase + Streams externos) ---
+  const MAX_MP3_TRACKS_PER_TENANT = 15;
+  const MAX_MP3_FILE_BYTES = 15 * 1024 * 1024; // 15 MB por pista
+
+  app.get(
+    '/api/audio-tracks',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const requestedTenantId = typeof req.query.tenantId === 'string' ? req.query.tenantId : '';
+      const targetTenantId =
+        req.currentUser!.role === 'super_admin' && requestedTenantId
+          ? requestedTenantId
+          : req.currentUser!.tenantId;
+
+      if (!targetTenantId) {
+        return res.json({
+          success: true,
+          tracks: [],
+          quota: { maxTracks: MAX_MP3_TRACKS_PER_TENANT, usedMp3Tracks: 0, usedBytes: 0, maxBytes: MAX_MP3_TRACKS_PER_TENANT * 10 * 1024 * 1024 },
+        });
+      }
+
+      const isAdmin = req.currentUser!.role === 'gym_admin' || req.currentUser!.role === 'super_admin';
+      const tracks = await prisma.gymAudioTrack.findMany({
+        where: {
+          tenantId: targetTenantId,
+          ...(isAdmin ? {} : { isActive: true }),
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      const mp3Tracks = tracks.filter((t) => t.sourceType === 'mp3');
+      const usedBytes = mp3Tracks.reduce((acc, item) => acc + (item.fileSizeBytes || 0), 0);
+
+      return res.json({
+        success: true,
+        tracks,
+        quota: {
+          maxTracks: MAX_MP3_TRACKS_PER_TENANT,
+          usedMp3Tracks: mp3Tracks.length,
+          usedBytes,
+          maxBytes: 150 * 1024 * 1024,
+        },
+      });
+    }),
+  );
+
+  app.post(
+    '/api/audio-tracks/upload',
+    audioUploadJsonParser,
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        title: z.string().trim().min(2, 'El título debe tener al menos 2 caracteres.').max(100),
+        artist: z.string().trim().max(80).optional(),
+        category: z.string().trim().max(40).default('Fuerza / PR'),
+        bpm: z.number().int().min(40).max(240).optional().nullable(),
+        dataUrl: z.string().min(30),
+        tenantId: z.string().optional(),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos de audio inválidos.');
+      }
+
+      const targetTenantId =
+        req.currentUser!.role === 'super_admin' && parsed.data.tenantId
+          ? parsed.data.tenantId
+          : req.currentUser!.tenantId;
+
+      if (!targetTenantId) {
+        return sendError(res, 400, 'No se pudo determinar el gimnasio destino.');
+      }
+
+      const currentMp3Count = await prisma.gymAudioTrack.count({
+        where: { tenantId: targetTenantId, sourceType: 'mp3' },
+      });
+      if (currentMp3Count >= MAX_MP3_TRACKS_PER_TENANT) {
+        return sendError(
+          res,
+          409,
+          `Límite alcanzado: máximo ${MAX_MP3_TRACKS_PER_TENANT} pistas MP3 activas por gimnasio. Elimina una pista existente para liberar espacio y subir una nueva.`,
+        );
+      }
+
+      const base64Match = parsed.data.dataUrl.match(/^data:[^;]+;base64,(.+)$/);
+      if (!base64Match) {
+        return sendError(res, 400, 'Formato de archivo de audio inválido.');
+      }
+
+      const rawBuffer = Buffer.from(base64Match[1], 'base64');
+      if (rawBuffer.length > MAX_MP3_FILE_BYTES) {
+        return sendError(res, 413, 'El archivo supera el límite máximo permitido de 15 MB por pista.');
+      }
+
+      const detectedAudio = validateAudioMagicBytes(rawBuffer);
+      if (!detectedAudio) {
+        return sendError(res, 400, 'Archivo no válido. Sube un archivo de audio MP3, M4A u OGG auténtico.');
+      }
+
+      try {
+        const uploaded = await uploadAudioToSupabaseStorage({
+          buffer: rawBuffer,
+          contentType: detectedAudio.contentType,
+          folder: `${targetTenantId}/music`,
+          extension: detectedAudio.extension,
+        });
+
+        const track = await prisma.gymAudioTrack.create({
+          data: {
+            tenantId: targetTenantId,
+            title: parsed.data.title,
+            artist: parsed.data.artist || null,
+            category: parsed.data.category || 'Fuerza / PR',
+            sourceType: 'mp3',
+            audioUrl: uploaded.publicUrl,
+            storagePath: uploaded.storagePath,
+            fileSizeBytes: rawBuffer.length,
+            bpm: parsed.data.bpm ?? null,
+            isActive: true,
+          },
+        });
+
+        return res.status(201).json({ success: true, message: 'Pista MP3 cargada.', track });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Error al subir la pista de audio.';
+        return sendError(res, 502, msg);
+      }
+    }),
+  );
+
+  app.post(
+    '/api/audio-tracks/link',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        title: z.string().trim().min(2, 'Ingresa un nombre para la emisora o lista.').max(100),
+        artist: z.string().trim().max(80).optional(),
+        category: z.string().trim().max(40).default('Fuerza / PR'),
+        bpm: z.number().int().min(40).max(240).optional().nullable(),
+        audioUrl: z.string().trim().url('Ingresa una URL HTTPS válida.'),
+        tenantId: z.string().optional(),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'URL de audio inválida.');
+      }
+
+      if (!parsed.data.audioUrl.startsWith('https://')) {
+        return sendError(res, 400, 'Por seguridad del navegador, el enlace de stream debe comenzar con https://');
+      }
+
+      const targetTenantId =
+        req.currentUser!.role === 'super_admin' && parsed.data.tenantId
+          ? parsed.data.tenantId
+          : req.currentUser!.tenantId;
+
+      if (!targetTenantId) {
+        return sendError(res, 400, 'No se pudo determinar el gimnasio destino.');
+      }
+
+      const track = await prisma.gymAudioTrack.create({
+        data: {
+          tenantId: targetTenantId,
+          title: parsed.data.title,
+          artist: parsed.data.artist || 'Stream / Enlace externo',
+          category: parsed.data.category || 'Fuerza / PR',
+          sourceType: 'stream',
+          audioUrl: parsed.data.audioUrl,
+          storagePath: null,
+          fileSizeBytes: 0,
+          bpm: parsed.data.bpm ?? null,
+          isActive: true,
+        },
+      });
+
+      return res.status(201).json({ success: true, message: 'Enlace de música agregado.', track });
+    }),
+  );
+
+  app.patch(
+    '/api/audio-tracks/:id',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const track = await prisma.gymAudioTrack.findUnique({ where: { id: req.params.id } });
+      if (!track) return sendError(res, 404, 'Pista no encontrada.');
+      if (req.currentUser!.role !== 'super_admin' && track.tenantId !== req.currentUser!.tenantId) {
+        return sendError(res, 403, 'Sin permiso sobre esta pista.');
+      }
+
+      const isActive = typeof req.body?.isActive === 'boolean' ? req.body.isActive : !track.isActive;
+      const updated = await prisma.gymAudioTrack.update({
+        where: { id: track.id },
+        data: { isActive },
+      });
+      return res.json({ success: true, track: updated });
+    }),
+  );
+
+  app.delete(
+    '/api/audio-tracks/:id',
+    requireAuth,
+    requireRoles('gym_admin', 'super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const track = await prisma.gymAudioTrack.findUnique({ where: { id: req.params.id } });
+      if (!track) return sendError(res, 404, 'Pista no encontrada.');
+      if (req.currentUser!.role !== 'super_admin' && track.tenantId !== req.currentUser!.tenantId) {
+        return sendError(res, 403, 'Sin permiso sobre esta pista.');
+      }
+
+      if (track.storagePath) {
+        await deleteFromSupabaseStorage(track.storagePath);
+      }
+      await prisma.gymAudioTrack.delete({ where: { id: track.id } });
+      return res.json({ success: true, message: 'Pista eliminada y espacio liberado.' });
+    }),
+  );
 
   // Graceful shutdown for Render / zero-downtime redeploys
   let shuttingDown = false;

@@ -20,6 +20,7 @@ import {
 import { BrandHeader } from '../components/BrandHeader';
 import { ChatPanel } from '../components/ChatPanel';
 import { ExerciseLibraryManager } from '../components/ExerciseLibraryManager';
+import { GymMusicPlayer } from '../components/GymMusicPlayer';
 import { ProgramMaintenancePanel } from '../components/ProgramMaintenancePanel';
 import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
 import { ExercisePickerModal } from '../components/programs/ExercisePickerModal';
@@ -1002,6 +1003,7 @@ export const TrainerDashboard: React.FC = () => {
         )}
 
         {tab === 'chat' && <ChatPanel />}
+        <GymMusicPlayer />
       </div>
     </div>
   );

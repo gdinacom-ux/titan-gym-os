@@ -306,3 +306,18 @@ export interface SuperAdminMetrics {
     trialEndsAt: string;
   }>;
 }
+
+export interface GymAudioTrack {
+  id: string;
+  tenantId: string;
+  title: string;
+  artist?: string | null;
+  category: string;
+  sourceType: 'mp3' | 'stream' | string;
+  audioUrl: string;
+  storagePath?: string | null;
+  fileSizeBytes: number;
+  bpm?: number | null;
+  isActive: boolean;
+  createdAt: string;
+}

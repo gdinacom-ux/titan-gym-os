@@ -301,3 +301,21 @@ model PushSubscription {
   @@index([userId])
   @@index([tenantId])
 }
+
+model GymAudioTrack {
+  id            String   @id @default(uuid())
+  tenantId      String
+  title         String
+  artist        String?
+  category      String   @default("Fuerza / PR")
+  sourceType    String   @default("mp3")
+  audioUrl      String
+  storagePath   String?
+  fileSizeBytes Int      @default(0)
+  bpm           Int?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([tenantId, isActive])
+  @@index([tenantId, createdAt])
+}

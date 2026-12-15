@@ -32,6 +32,7 @@ import { AthleteConsistencyCard } from '../components/AthleteConsistencyCard';
 import { AthleteDigitalPassModal } from '../components/AthleteDigitalPassModal';
 import { WorkoutShareCardModal } from '../components/WorkoutShareCardModal';
 import { WorkoutTimer } from '../components/WorkoutTimer';
+import { GymMusicPlayer } from '../components/GymMusicPlayer';
 import { ExerciseMediaPreview } from '../components/programs/ExerciseMediaPreview';
 import { ExerciseTechniqueModal } from '../components/programs/ExerciseTechniqueModal';
 import { useTitanStore } from '../store/useTitanStore';
@@ -1681,6 +1682,7 @@ export const AthleteApp: React.FC = () => {
           })}
         </div>
       </nav>
+      <GymMusicPlayer />
     </div>
   );
 };
