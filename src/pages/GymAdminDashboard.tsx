@@ -307,6 +307,7 @@ export const GymAdminDashboard: React.FC = () => {
       const payload: Record<string, unknown> = {
         name: editUserName.trim(),
         email: editUserEmail.trim(),
+        phone: editUserPhone.trim(),
         assignedTrainerId: editUserCoachId,
         active: editUserActive,
       };
@@ -786,6 +787,16 @@ export const GymAdminDashboard: React.FC = () => {
                         className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
                       />
                     </div>
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Celular / WhatsApp</label>
+                        <input
+                          type="tel"
+                          placeholder="Ej. +593991234567"
+                          value={editUserPhone}
+                          onChange={(e) => setEditUserPhone(e.target.value)}
+                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                        />
+                      </div>
                     {!isStaff && editingUser.id !== user?.id && (
                       <div>
                         <label className="block text-xs text-zinc-400 mb-1">Rol</label>
@@ -876,16 +887,7 @@ export const GymAdminDashboard: React.FC = () => {
                           className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs text-zinc-400 mb-1">Celular / WhatsApp</label>
-                        <input
-                          type="tel"
-                          placeholder="Ej. +593991234567"
-                          value={editUserPhone}
-                          onChange={(e) => setEditUserPhone(e.target.value)}
-                          className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
-                        />
-                      </div>
+
                       <div>
                         <label className="block text-xs text-zinc-400 mb-1">Objetivo</label>
                         <input

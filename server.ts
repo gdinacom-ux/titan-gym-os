@@ -1974,7 +1974,7 @@ const app = express();
 
       const body = req.body as Record<string, unknown>;
       const updateData: Prisma.UserUpdateInput = {};
-      const nextProfile: AthleteProfile | undefined = target.athleteProfile ? { ...target.athleteProfile } : undefined;
+      let nextProfile: Record<string, unknown> | undefined = target.athleteProfile ? { ...(target.athleteProfile as Record<string, unknown>) } : undefined;
 
       if (isAdminOrStaff) {
         if (typeof body.name === 'string' && body.name.trim().length >= 2) {
@@ -2001,6 +2001,14 @@ const app = express();
         }
         if (typeof body.active === 'boolean' && me.role === 'gym_admin' && target.id !== me.id) {
           updateData.active = body.active;
+        }
+        if (typeof body.phone === 'string') {
+          const cleanPhone = body.phone.trim().slice(0, 30);
+          if (nextProfile) {
+            nextProfile.phone = cleanPhone;
+          } else if (cleanPhone) {
+            nextProfile = { phone: cleanPhone };
+          }
         }
         if (nextProfile) {
           if (typeof body.membershipStatus === 'string') {
