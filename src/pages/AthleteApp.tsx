@@ -302,15 +302,19 @@ export const AthleteApp: React.FC = () => {
       }
       const allPrescriptionIds =
         todayData?.todaySession?.prescriptions?.map((p) => p.id) || completedIds;
+      const todayIsoDate = todayData?.date || new Date().toISOString().slice(0, 10);
       const res = await apiFetch<{ log: WorkoutLog; deloadRecommended: boolean }>('/api/workouts/log', {
         method: 'POST',
         body: JSON.stringify({
-          programId: todayData?.program?.id || null,
-          dayOfWeek: todayWeekDay,
-          completedExerciseIds: allPrescriptionIds,
+          programId: todayData?.program?.id || 'presencial-gym',
+          dayId: todayData?.todaySession?.id || `day-${todayWeekDay}`,
+          sessionName: todayData?.todaySession?.sessionName || 'Entrenamiento Presencial en Sala',
+          date: todayIsoDate,
+          completedPrescriptionIds: allPrescriptionIds,
+          completed: true,
           rpe,
           notes: sessionNotes.trim() || 'Entrenamiento presencial completado en gimnasio',
-          completed: true,
+          durationMin: 60,
         }),
       });
       setCompletedIds(allPrescriptionIds);

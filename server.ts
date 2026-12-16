@@ -3516,8 +3516,8 @@ const app = express();
     requireAuth,
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
-        programId: z.string().min(1),
-        dayId: z.string().min(1),
+        programId: z.string().min(1).optional().default('presencial-gym'),
+        dayId: z.string().min(1).optional().default('day-presencial'),
         sessionName: z.string().min(1).max(140),
         date: z.string().min(8).max(20),
         completedPrescriptionIds: z.array(z.string()).max(50),
