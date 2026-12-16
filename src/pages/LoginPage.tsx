@@ -1,3 +1,4 @@
+import { InstallAppButton } from '../components/InstallAppButton';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Lock, Mail } from 'lucide-react';
@@ -217,6 +218,7 @@ export const LoginPage: React.FC = () => {
               </Link>
             </div>
           </form>
+          <div className="mt-3"><InstallAppButton /></div>
         </div>
       </div>
 

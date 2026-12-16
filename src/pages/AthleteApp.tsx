@@ -1,3 +1,4 @@
+import { InstallAppButton } from '../components/InstallAppButton';
 import { isPushSupported, subscribeDeviceToPush, unsubscribeDeviceFromPush } from '../lib/pushNotifications';
 import { BellRing } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
