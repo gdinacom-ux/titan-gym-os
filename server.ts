@@ -4647,7 +4647,7 @@ const app = express();
 
       const validUntilDate =
         parsed.data.validUntil && parsed.data.validUntil.trim()
-          ? new Date(`${parsed.data.validUntil.trim()}T23:59:59.000Z`)
+          ? new Date(`${parsed.data.validUntil.trim()}T23:59:59.999-05:00`)
           : null;
 
       const created = await prisma.gymAssistantKnowledge.create({
@@ -4712,7 +4712,7 @@ const app = express();
 
       if (parsed.data.validUntil !== undefined) {
         if (parsed.data.validUntil && parsed.data.validUntil.trim()) {
-          const parsedDate = new Date(`${parsed.data.validUntil.trim()}T23:59:59.000Z`);
+          const parsedDate = new Date(`${parsed.data.validUntil.trim()}T23:59:59.999-05:00`);
           dataToUpdate.validUntil = !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
         } else {
           dataToUpdate.validUntil = null;
