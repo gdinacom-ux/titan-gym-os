@@ -71,6 +71,9 @@ export async function generateGymAssistantReply(params: {
     let bestItem: (typeof activeKnowledge)[number] | null = null;
     let bestScore = 0;
 
+    const qTokens = q.split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+    const stem = (w: string) => w.replace(/(es|s)$/, '');
+
     for (const item of activeKnowledge) {
       let score = 0;
       const normTitle = normalizeText(item.title);
@@ -79,12 +82,16 @@ export async function generateGymAssistantReply(params: {
       if (q === normTitle) score += 10;
       else if (normTitle.length >= 4 && (q.includes(normTitle) || normTitle.includes(q))) score += 6;
 
-      if (normCat.length >= 4 && q.includes(normCat)) score += 3;
+      if (normCat.length >= 4 && (q.includes(normCat) || qTokens.some((t) => stem(t) === stem(normCat)))) {
+        score += 4;
+      }
 
       for (const kw of item.keywords) {
         const normKw = normalizeText(kw);
-        if (normKw.length >= 3 && q.includes(normKw)) {
-          score += 4;
+        if (normKw.length >= 3) {
+          if (q.includes(normKw) || qTokens.some((t) => stem(t) === stem(normKw))) {
+            score += 5;
+          }
         }
       }
 
@@ -358,6 +365,25 @@ export async function generateGymAssistantReply(params: {
         afterHoursBanner,
       suggestions: defaultSuggestions,
       escalateRecommended: false,
+      isAfterHours,
+    };
+  }
+
+  if (
+    q.includes('horario') ||
+    q.includes('abren') ||
+    q.includes('cierran') ||
+    q.includes('apertura') ||
+    q.includes('cierre') ||
+    q.includes('hora de atencion')
+  ) {
+    return {
+      answer:
+        `🕒 **Horarios de ${gymName}:**\n` +
+        `Aún no hay una ficha de horarios publicada en el panel de este gimnasio. Puedes escribirle directamente al coach o administración para confirmar el horario vigente de apertura y clases.` +
+        afterHoursBanner,
+      suggestions: defaultSuggestions,
+      escalateRecommended: true,
       isAfterHours,
     };
   }
