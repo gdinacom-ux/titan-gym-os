@@ -115,6 +115,7 @@ export const GymAdminDashboard: React.FC = () => {
   // Create user form
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newPhone, setNewPhone] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<'athlete' | 'trainer' | 'staff' | 'gym_admin'>('athlete');
   const [newCoachId, setNewCoachId] = useState('');
@@ -241,6 +242,7 @@ export const GymAdminDashboard: React.FC = () => {
         body: JSON.stringify({
           name: newName,
           email: newEmail,
+          phone: newPhone.trim() || undefined,
           password: newPassword,
           role: targetRole,
           assignedTrainerId: newCoachId || trainers[0]?.id,
@@ -261,6 +263,7 @@ export const GymAdminDashboard: React.FC = () => {
       setUsersList((prev) => [...prev, res.user]);
       setNewName('');
       setNewEmail('');
+      setNewPhone('');
       setNewPassword('');
       setNewPlanId('');
       setNewStartDate(new Date().toISOString().slice(0, 10));
@@ -1442,6 +1445,7 @@ export const GymAdminDashboard: React.FC = () => {
 
                           <input required placeholder="Nombre completo" value={newName} onChange={(e) => setNewName(sanitizePersonName(e.target.value))} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
                           <input required type="email" placeholder="Correo electrónico" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
+                          <input type="tel" placeholder="Teléfono / WhatsApp (ej. +593991234567)" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
                           <input required type="password" minLength={10} placeholder="Contraseña segura (10+ chars, Aa1!)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white" />
                           {newPassword.length > 0 && <PasswordRequirements password={newPassword} />}
                           {!isStaff && (

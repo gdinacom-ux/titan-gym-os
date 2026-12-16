@@ -1801,6 +1801,7 @@ const app = express();
         email: z.string().email(),
         password: strongPasswordSchema,
         role: z.enum(['athlete', 'trainer', 'staff', 'gym_admin']),
+        phone: z.string().trim().max(30).optional(),
         assignedTrainerId: z.string().optional(),
         membershipPlanId: z.string().optional(),
         assignedProgramId: z.string().optional(),
@@ -1832,7 +1833,8 @@ const app = express();
       const parsedEndDate = parsed.data.endDate ? new Date(`${parsed.data.endDate}T23:59:59.999Z`) : null;
       const validEndDate = parsedEndDate && !Number.isNaN(parsedEndDate.getTime()) ? parsedEndDate : null;
 
-      const athleteProfile: AthleteProfile | undefined =
+      const cleanPhone = parsed.data.phone?.trim() || '';
+      const athleteProfile: Record<string, unknown> | undefined =
         parsed.data.role === 'athlete'
           ? {
               age: parsed.data.age || 27,
@@ -1846,9 +1848,12 @@ const app = express();
               consentProgressPhotos: false,
               membershipStatus: 'active',
               membershipPlanId: parsed.data.membershipPlanId,
+              phone: cleanPhone,
               lastActiveAt: new Date().toISOString(),
             }
-          : undefined;
+          : cleanPhone
+            ? { phone: cleanPhone }
+            : undefined;
 
       const trainerProfile =
         parsed.data.role !== 'athlete'
