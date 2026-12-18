@@ -319,7 +319,7 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
             </h2>
             <p className="font-mono-tabular text-xs text-zinc-400">
               {loadSummary.trainingDays} Días activos · {loadSummary.totalExercises} Ejercicios totales ·{' '}
-              {loadSummary.totalSets} Series · {assignedAthleteIds.length} Atleta(s)
+              {loadSummary.totalSets} Series · {assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Toda la comunidad' : ${assignedAthleteIds.length} Atleta(s)}
             </p>
           </div>
 
@@ -496,6 +496,31 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
                     </button>
                   </div>
                 </div>
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={assignedAthleteIds.includes('__ALL_ATHLETES__')}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setAssignedAthleteIds((prev) =>
+                          prev.includes('__ALL_ATHLETES__') ? prev : ['__ALL_ATHLETES__', ...prev],
+                        );
+                      } else {
+                        setAssignedAthleteIds((prev) => prev.filter((id) => id !== '__ALL_ATHLETES__'));
+                      }
+                    }}
+                    className="mt-0.5 w-4 h-4 accent-amber-400"
+                  />
+                  <div className="text-xs">
+                    <span className="font-semibold text-amber-300 block">
+                      Asignar a toda la comunidad (todos los atletas activos y nuevos)
+                    </span>
+                    <span className="text-zinc-300">
+                      Si un atleta tiene otro programa asignado individualmente, la app priorizará su rutina personalizada.
+                    </span>
+                  </div>
+                </label>
 
                 <div className="relative">
                   <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />

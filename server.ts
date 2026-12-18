@@ -3082,7 +3082,7 @@ const app = express();
       const where: Prisma.ProgramWhereInput = {
         tenantId: me.tenantId,
         ...(includeInactive ? {} : { active: true }),
-        ...(me.role === 'athlete' ? { assignedAthleteIds: { has: me.id } } : {}),
+        ...(me.role === 'athlete' ? { assignedAthleteIds: { hasSome: [me.id, '__ALL_ATHLETES__'] } } : {}),
       };
 
       const [rows, tenantExercises] = await Promise.all([
@@ -3467,17 +3467,25 @@ const app = express();
       const todayIso = new Date().toISOString().slice(0, 10);
       const dayOfWeek = getIsoDayOfWeek();
 
-      const [tenantRow, assignedProg, fallbackProg, athleteLogRows, tenantExercises] = await Promise.all([
+      const [tenantRow, assignedProg, communityProg, fallbackProg, athleteLogRows, tenantExercises] = await Promise.all([
         prisma.tenant.findUnique({ where: { id: me.tenantId } }),
         prisma.program.findFirst({
           where: { tenantId: me.tenantId, active: true, assignedAthleteIds: { has: targetAthleteId } },
+          orderBy: { updatedAt: 'desc' },
         }),
-        prisma.program.findFirst({ where: { tenantId: me.tenantId, active: true } }),
+        prisma.program.findFirst({
+          where: { tenantId: me.tenantId, active: true, assignedAthleteIds: { has: '__ALL_ATHLETES__' } },
+          orderBy: { updatedAt: 'desc' },
+        }),
+        prisma.program.findFirst({
+          where: { tenantId: me.tenantId, active: true },
+          orderBy: { updatedAt: 'desc' },
+        }),
         prisma.workoutLog.findMany({ where: { tenantId: me.tenantId, athleteId: targetAthleteId } }),
         resolveExercisesForTenant(me.tenantId),
       ]);
 
-      const programRow = assignedProg || fallbackProg;
+      const programRow = assignedProg || communityProg || fallbackProg;
       const program = programRow ? hydrateProgramWithExercises(mapPrismaProgram(programRow), tenantExercises) : null;
       const activeWeek = program?.weeks[0];
       const todaySession = activeWeek?.days.find((d) => d.dayOfWeek === dayOfWeek) || activeWeek?.days[0] || null;
