@@ -127,8 +127,9 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
 
   const filteredAthletes = useMemo(() => {
     const q = athleteSearch.trim().toLowerCase();
-    if (!q) return athletes;
-    return athletes.filter(
+    const onlyAthletes = athletes.filter((a) => a.role === 'athlete');
+    if (!q) return onlyAthletes;
+    return onlyAthletes.filter(
       (a) => a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q),
     );
   }, [athletes, athleteSearch]);
@@ -343,7 +344,7 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
                 }`}
                 style={builderTab === 'details' ? { backgroundColor: 'var(--titan-primary)' } : undefined}
               >
-                Detalles y Atletas ({assignedAthleteIds.length})
+                Detalles y Atletas ({assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Comunidad' : assignedAthleteIds.length})
               </button>
             </div>
 
@@ -476,12 +477,12 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Users className="w-4 h-4 text-zinc-400" />
-                    <span>Asignación a atletas ({assignedAthleteIds.length} / {athletes.length})</span>
+                    <span>Asignación a atletas ({assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Comunidad' : ${assignedAthleteIds.length} / })</span>
                   </h3>
                   <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
-                      onClick={() => setAssignedAthleteIds(athletes.map((a) => a.id))}
+                      onClick={() => setAssignedAthleteIds(athletes.filter((a) => a.role === 'athlete').map((a) => a.id))}
                       className="text-amber-400 hover:underline"
                     >
                       Todos
