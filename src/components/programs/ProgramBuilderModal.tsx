@@ -477,7 +477,7 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Users className="w-4 h-4 text-zinc-400" />
-                    <span>Asignación a atletas ({assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Comunidad' : ${assignedAthleteIds.length} / })</span>
+                    <span>Asignación a atletas ({assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Comunidad' : ` / `})</span>
                   </h3>
                   <div className="flex items-center gap-2 text-xs">
                     <button
