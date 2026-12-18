@@ -3055,10 +3055,10 @@ const app = express();
 
     if (assignedAthleteIds && assignedAthleteIds.length > 0) {
       const validAthletes = await prisma.user.findMany({
-        where: { tenantId, id: { in: assignedAthleteIds } },
+        where: { tenantId, id: { in: assignedAthleteIds.filter((id) => id !== '__ALL_ATHLETES__') } },
         select: { id: true },
       });
-      if (validAthletes.length !== new Set(assignedAthleteIds).size) {
+      if (validAthletes.length !== new Set(assignedAthleteIds.filter((id) => id !== '__ALL_ATHLETES__')).size) {
         return {
           ok: false,
           message: 'Uno o más atletas seleccionados no pertenecen a este gimnasio.',
