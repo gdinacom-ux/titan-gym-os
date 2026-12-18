@@ -319,7 +319,7 @@ export const ProgramBuilderModal: React.FC<ProgramBuilderModalProps> = ({
             </h2>
             <p className="font-mono-tabular text-xs text-zinc-400">
               {loadSummary.trainingDays} Días activos · {loadSummary.totalExercises} Ejercicios totales ·{' '}
-              {loadSummary.totalSets} Series · {assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Toda la comunidad' : ${assignedAthleteIds.length} Atleta(s)}
+              {loadSummary.totalSets} Series · {assignedAthleteIds.includes('__ALL_ATHLETES__') ? 'Toda la comunidad' : `${assignedAthleteIds.length} Atleta(s)`}
             </p>
           </div>
 
