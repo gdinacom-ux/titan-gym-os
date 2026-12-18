@@ -1974,7 +1974,7 @@ const app = express();
 
       const body = req.body as Record<string, unknown>;
       const updateData: Prisma.UserUpdateInput = {};
-      let nextProfile: Record<string, unknown> | undefined = target.athleteProfile ? { ...(target.athleteProfile as Record<string, unknown>) } : undefined;
+      let nextProfile: Record<string, unknown> | undefined = target.athleteProfile ? { ...(target.athleteProfile as unknown as Record<string, unknown>) } : undefined;
 
       if (isAdminOrStaff) {
         if (typeof body.name === 'string' && body.name.trim().length >= 2) {
