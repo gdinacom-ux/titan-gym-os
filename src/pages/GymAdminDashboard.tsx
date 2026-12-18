@@ -199,7 +199,7 @@ export const GymAdminDashboard: React.FC = () => {
   }, [usersList, userRoleFilter, userSearch]);
 
   const getAssignedProgramId = useCallback(
-    (athleteId: string) => programs.find((p) => p.assignedAthleteIds.includes(athleteId))?.id || '',
+    (athleteId: string) => programs.find((p) => p.assignedAthleteIds.includes(athleteId) && p.assignedAthleteIds.some((id) => id !== '__ALL_ATHLETES__'))?.id || programs.find((p) => p.assignedAthleteIds.includes(athleteId))?.id || '',
     [programs],
   );
 

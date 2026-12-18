@@ -263,7 +263,7 @@ export const ProgramMaintenancePanel: React.FC<ProgramMaintenancePanelProps> = (
                       className="inline-flex items-center gap-1 font-mono-tabular text-xs text-zinc-300 shrink-0 pt-0.5"
                     >
                       <Users className="w-3.5 h-3.5 text-zinc-400" />
-                      {p.assignedAthleteIds.length}
+                      {p.assignedAthleteIds.includes('__ALL_ATHLETES__') ? (p.assignedAthleteIds.filter((id) => id !== '__ALL_ATHLETES__').length > 0 ? `Comunidad + ${p.assignedAthleteIds.filter((id) => id !== '__ALL_ATHLETES__').length}` : 'Comunidad') : p.assignedAthleteIds.length}
                     </span>
                   </div>
 
