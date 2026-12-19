@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandHeader } from '../components/BrandHeader';
+import { AcceptTermsModal } from '../components/AcceptTermsModal';
 import { ChatPanel } from '../components/ChatPanel';
 import { ExerciseCard } from '../components/ExerciseCard';
 import { PerformanceChart } from '../components/PerformanceChart';
@@ -608,8 +609,32 @@ export const AthleteApp: React.FC = () => {
   const inspectedDay = weekDays.find((d) => d.dayOfWeek === selectedDayNum) || null;
   const isFutureDay = safeWeekIdx > 0 || selectedDayNum > todayWeekDay;
 
+  const [termsAcceptedLocal, setTermsAcceptedLocal] = useState<boolean>(() => {
+    try {
+      return Boolean(user?.id && localStorage.getItem('titan_terms_accepted_' + user.id) === '1');
+    } catch {
+      return false;
+    }
+  });
+  const needsTermsAcceptance = Boolean(
+    user &&
+      (user.role === 'athlete' || user.role === 'atleta') &&
+      !(user as any).acceptedTermsAt &&
+      !termsAcceptedLocal
+  );
+
   return (
     <div className="min-h-screen pb-24 md:pb-12" style={{ backgroundColor: 'var(--titan-bg)' }}>
+      {needsTermsAcceptance && (
+        <AcceptTermsModal
+          onAccepted={() => {
+            try {
+              if (user?.id) localStorage.setItem('titan_terms_accepted_' + user.id, '1');
+            } catch {}
+            setTermsAcceptedLocal(true);
+          }}
+        />
+      )}
       <BrandHeader subtitle={`Atleta · ${user?.name || ''}`} />
 
       <main className="max-w-6xl mx-auto px-4 md:px-6 pt-5 space-y-6">

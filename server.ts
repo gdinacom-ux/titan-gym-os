@@ -770,6 +770,36 @@ const app = express();
     }),
   );
 
+  // Authenticated terms & privacy acceptance (for admin-created accounts on first login)
+  app.post(
+    '/api/auth/accept-terms',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const schema = z.object({
+        acceptTerms: z.literal(true),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, 'Debes aceptar los Términos y Condiciones para continuar.');
+      }
+
+      const me = req.currentUser!;
+      const updated = await prisma.user.update({
+        where: { id: me.id },
+        data: {
+          acceptedTermsAt: new Date(),
+          termsVersion: '1.0',
+        },
+      });
+
+      res.json({
+        ok: true,
+        acceptedTermsAt: updated.acceptedTermsAt,
+        termsVersion: updated.termsVersion,
+      });
+    }),
+  );
+
   // Authenticated self-service password change (enforces mustChangePassword completion)
   app.post(
     '/api/auth/change-password',
