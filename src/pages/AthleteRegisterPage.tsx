@@ -34,6 +34,7 @@ export const AthleteRegisterPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [registeredGymName, setRegisteredGymName] = useState('');
 
   useEffect(() => {
@@ -64,6 +65,10 @@ export const AthleteRegisterPage: React.FC = () => {
     e.preventDefault();
     if (submitting) return;
     setError('');
+    if (!acceptTerms) {
+      setError('Debes aceptar los Términos y Condiciones y la Política de Privacidad para continuar.');
+      return;
+    }
 
     if (!selectedSlug) {
       setError('Selecciona el gimnasio al que perteneces.');
@@ -98,6 +103,7 @@ export const AthleteRegisterPage: React.FC = () => {
           email: email.trim().toLowerCase(),
           phone: phone.trim() || undefined,
           password,
+          acceptTerms,
         }),
       });
       const data = await res.json();
@@ -300,6 +306,25 @@ export const AthleteRegisterPage: React.FC = () => {
                   <span>{error}</span>
                 </div>
               )}
+
+              <label className="flex items-start gap-2.5 text-xs text-zinc-300 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={acceptTerms}
+                  onChange={(e) => setAcceptTerms(e.target.checked)}
+                  className="mt-0.5 rounded border-zinc-600 bg-zinc-900 accent-amber-400"
+                />
+                <span>
+                  He leído y acepto los{' '}
+                  <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-amber-400 hover:underline">
+                    Términos y Condiciones
+                  </a>{' '}
+                  (incluye descargo médico/físico) y la{' '}
+                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-amber-400 hover:underline">
+                    Política de Privacidad
+                  </a>.
+                </span>
+              </label>
 
               <button
                 type="submit"

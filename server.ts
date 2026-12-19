@@ -938,6 +938,7 @@ const app = express();
     '/api/auth/register-athlete',
     asyncHandler(async (req, res) => {
       const schema = z.object({
+        acceptTerms: z.boolean().optional(),
         tenantSlug: z
           .string()
           .trim()
@@ -991,6 +992,8 @@ const app = express();
           name: parsed.data.name.trim(),
           active: false,
           mustChangePassword: false,
+          acceptedTermsAt: parsed.data.acceptTerms === false ? null : new Date(),
+          termsVersion: parsed.data.acceptTerms === false ? null : '1.0',
           salt,
           passwordHash,
           athleteProfile: {

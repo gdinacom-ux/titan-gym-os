@@ -53,6 +53,8 @@ model User {
   email              String         @unique
   passwordHash       String
   salt               String
+  acceptedTermsAt    DateTime?
+  termsVersion       String?
   mustChangePassword Boolean        @default(false)
   role               String
   name               String
