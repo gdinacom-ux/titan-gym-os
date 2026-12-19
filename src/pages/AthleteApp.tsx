@@ -618,7 +618,7 @@ export const AthleteApp: React.FC = () => {
   });
   const needsTermsAcceptance = Boolean(
     user &&
-      (user.role === 'athlete' || user.role === 'atleta') &&
+      user.role === 'athlete' &&
       !(user as any).acceptedTermsAt &&
       !termsAcceptedLocal
   );
