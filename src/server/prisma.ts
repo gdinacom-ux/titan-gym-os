@@ -388,6 +388,8 @@ export function mapPrismaUser(row: {
   passwordHash: string;
   salt: string;
   mustChangePassword: boolean;
+  acceptedTermsAt?: Date | null;
+  termsVersion?: string | null;
   role: string;
   name: string;
   avatarUrl: string | null;
@@ -404,6 +406,8 @@ export function mapPrismaUser(row: {
     passwordHash: row.passwordHash,
     salt: row.salt,
     mustChangePassword: row.mustChangePassword,
+    acceptedTermsAt: row.acceptedTermsAt ? row.acceptedTermsAt.toISOString() : null,
+    termsVersion: row.termsVersion ?? null,
     role: row.role as Role,
     name: row.name,
     avatarUrl: row.avatarUrl || '/src/assets/images/avatar_coach_titan_1795133653182.jpg',
