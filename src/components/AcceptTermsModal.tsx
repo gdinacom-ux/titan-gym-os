@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { useTitanStore } from '../store/useTitanStore';
 
 interface AcceptTermsModalProps {
   onAccepted: () => void;
 }
 
 export const AcceptTermsModal: React.FC<AcceptTermsModalProps> = ({ onAccepted }) => {
+  const apiFetch = useTitanStore((s) => s.apiFetch);
   const [checked, setChecked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -18,29 +20,14 @@ export const AcceptTermsModal: React.FC<AcceptTermsModalProps> = ({ onAccepted }
     setSubmitting(true);
     setError('');
     try {
-      const token =
-        localStorage.getItem('titan_token') ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('accessToken') ||
-        '';
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const res = await fetch('/api/auth/accept-terms', {
+      await apiFetch('/api/auth/accept-terms', {
         method: 'POST',
-        headers,
-        credentials: 'include',
         body: JSON.stringify({ acceptTerms: true }),
       });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || 'No se pudo registrar tu aceptación. Intenta nuevamente.');
-      }
-
       onAccepted();
     } catch (err: any) {
-      setError(err?.message || 'Error de conexión al guardar tu aceptación.');
+      setError(err?.message || 'No se pudo registrar tu aceptación. Intenta nuevamente.');
     } finally {
       setSubmitting(false);
     }
