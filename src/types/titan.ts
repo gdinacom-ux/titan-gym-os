@@ -113,6 +113,8 @@ export interface User {
   avatarUrl: string;
   active: boolean;
   mustChangePassword?: boolean;
+  acceptedTermsAt?: string | null;
+  termsVersion?: string | null;
   assignedTrainerId?: string;
   endDate?: string;
   subscription?: { expiresAt?: string; planId?: string; status?: string };
