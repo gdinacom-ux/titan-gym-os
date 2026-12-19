@@ -1204,6 +1204,17 @@ export const GymAdminDashboard: React.FC = () => {
                                           <p className="font-medium text-zinc-200">
                                             {userPlan ? `${userPlan.name} (${userPlan.currency} ${userPlan.price})` : 'Sin plan asignado'}
                                           </p>
+                                          <div className="mt-1">
+                                            {u.acceptedTermsAt ? (
+                                              <span className="inline-flex items-center rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                                                Términos v{u.termsVersion || '1.0'} · {new Date(u.acceptedTermsAt).toLocaleDateString('es-EC')}
+                                              </span>
+                                            ) : (
+                                              <span className="inline-flex items-center rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                                                Términos pendientes
+                                              </span>
+                                            )}
+                                          </div>
                                           {(() => {
                                             const daysLeft = expiresRaw
                                               ? Math.ceil((new Date(expiresRaw).getTime() - Date.now()) / 86400000)
