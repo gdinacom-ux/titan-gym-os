@@ -166,19 +166,22 @@ export const GymAdminDashboard: React.FC = () => {
     tenant?.config.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico',
   );
   const DEFAULT_TERMS_TEMPLATE = [
-    '1. Naturaleza del servicio: Titan Gym OS provee la plataforma tecnológica para la gestión del gimnasio, programas y seguimiento. Cada gimnasio es un operador independiente responsable de cuotas, horarios, reembolsos y atención presencial.',
-    '2. Cuenta y membresía: El atleta es responsable de la veracidad de sus datos y del resguardo de su contraseña. La activación o suspensión depende de la vigencia de su plan.',
+    "1. Naturaleza del servicio (SaaS): Titan Gym OS provee la plataforma tecnol?gica para la gesti?n de gimnasios, boxes o centros de acondicionamiento funcional, programas, asistencia y avisos. Cada sede opera de forma independiente en cuotas, congelamientos, reembolsos, horarios y atenci?n presencial.",
+    "2. Cuenta, acceso y membres?as: El atleta es responsable de la veracidad de sus datos y de la custodia de su contrase?a. La activaci?n, pausa o suspensi?n de la cuenta depende de la vigencia del plan y de las pol?ticas internas del centro.",
+    "3. Normas de uso y convivencia: Se exige respeto al personal y a los dem?s usuarios, uso correcto de m?quinas, pesas, barras y estructuras, y prohibici?n de accesos no autorizados o actividades comerciales sin autorizaci?n previa.",
+    "4. Cambios y soporte: Ajustes de horarios, entrenadores o condiciones se notifican por los canales oficiales. Las solicitudes de facturaci?n o asistencia presencial se atienden ante la administraci?n.",
   ].join('\n\n');
   const DEFAULT_PRIVACY_TEMPLATE = [
-    '1. Tratamiento de datos (LOPDP): Los datos personales y métricas deportivas se utilizan para administrar entrenamientos, progreso y comunicaciones del gimnasio.',
-    '2. Derechos del titular: Puedes solicitar acceso, rectificación, actualización o eliminación de tus datos ante la administración del gimnasio.',
+    "1. Responsable y encargado (LOPDP): El gimnasio o centro deportivo act?a como responsable del tratamiento de los datos de sus atletas; la plataforma tecnol?gica opera como encargado bajo las instrucciones configuradas por la sede.",
+    "2. Categor?as y finalidad: Se tratan datos de identificaci?n, contacto, asistencia, membres?as y m?tricas deportivas para gestionar rutinas, seguimiento de progreso, soporte y avisos operativos (incluidas notificaciones si el usuario las habilita).",
+    "3. Base legal, conservaci?n y seguridad: El tratamiento se sustenta en la relaci?n de servicio, el consentimiento cuando aplique y obligaciones legales. Se aplican controles de acceso y cifrado en tr?nsito, conservando los datos mientras la cuenta est? activa o por los plazos exigidos por ley.",
+    "4. Derechos del titular (ARCO+): El atleta puede solicitar acceso, rectificaci?n, actualizaci?n, eliminaci?n, oposici?n o portabilidad de sus datos contactando a la administraci?n del centro.",
   ].join('\n\n');
   const [showWaiverPrintModal, setShowWaiverPrintModal] = useState(false);
   const DEFAULT_WAIVER_TEMPLATE = [
-    '1. Reconocimiento de riesgos: Declaro que conozco los riesgos inherentes al entrenamiento físico, fuerza, acondicionamiento y uso de máquinas o espacios deportivos.',
-    '2. Condición física y médica: Manifiesto que me encuentro en condiciones aptas para entrenar y que informaré al gimnasio sobre cualquier lesión, restricción médica o síntoma.',
-    '3. Responsabilidad de ingreso y uso: Acepto que el ingreso y uso de las instalaciones se realiza bajo mi propia responsabilidad, respetando las normas de seguridad, horarios y uso correcto del equipo.',
-    '4. Emergencias y menores de edad: Autorizo la gestión de atención prehospitalaria de urgencia en caso necesario. Para menores de edad, se requiere autorización expresa de su representante legal.',
+    "1. Reconocimiento de riesgos f?sicos: Declaro conocer que el entrenamiento de fuerza, acondicionamiento metab?lico, halterofilia, gimnasia deportiva y uso de instalaciones conlleva riesgos inherentes de lesi?n muscular, articular, cardiovascular o de otra ?ndole.",
+    "2. Aptitud m?dica y responsabilidad: Manifiesto encontrarme en condiciones f?sicas adecuadas para entrenar (o haber consultado previamente con un profesional de salud) y asumo responsabilidad por el uso seguro de equipos y cargas.",
+    "3. Emergencias y constancia: Autorizo primeros auxilios o traslado de emergencia si fuera necesario y acepto que la constancia de esta versi?n quede registrada junto con la fecha de aceptaci?n (o representante legal en menores de edad).",
   ].join('\n\n');
   const [waiverContent, setWaiverContent] = useState(tenant?.config.waiverContent || DEFAULT_WAIVER_TEMPLATE);
   const [waiverVersion, setWaiverVersion] = useState(tenant?.config.waiverVersion || '1.0');
