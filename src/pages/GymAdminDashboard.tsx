@@ -172,7 +172,7 @@ export const GymAdminDashboard: React.FC = () => {
     '1. Tratamiento de datos (LOPDP): Los datos personales y métricas deportivas se utilizan para administrar entrenamientos, progreso y comunicaciones del gimnasio.',
     '2. Derechos del titular: Puedes solicitar acceso, rectificación, actualización o eliminación de tus datos ante la administración del gimnasio.',
   ].join('\n\n');
-  const [legalPrintMode, setLegalPrintMode] = useState<'terms' | 'privacy' | 'waiver' | null>(null);
+  const [showWaiverPrintModal, setShowWaiverPrintModal] = useState(false);
   const DEFAULT_WAIVER_TEMPLATE = [
     '1. Reconocimiento de riesgos: Declaro que conozco los riesgos inherentes al entrenamiento físico, fuerza, acondicionamiento y uso de máquinas o espacios deportivos.',
     '2. Condición física y médica: Manifiesto que me encuentro en condiciones aptas para entrenar y que informaré al gimnasio sobre cualquier lesión, restricción médica o síntoma.',
@@ -181,6 +181,7 @@ export const GymAdminDashboard: React.FC = () => {
   ].join('\n\n');
   const [waiverContent, setWaiverContent] = useState(tenant?.config.waiverContent || DEFAULT_WAIVER_TEMPLATE);
   const [waiverVersion, setWaiverVersion] = useState(tenant?.config.waiverVersion || '1.0');
+  const [legalPrintMode, setLegalPrintMode] = useState<'terms' | 'privacy' | 'waiver' | null>(null);
   const [autoDeloadRpe, setAutoDeloadRpe] = useState(tenant?.config.autoDeloadRpe ?? true);
   const [logoUploading, setLogoUploading] = useState(false);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2070,7 +2071,7 @@ export const GymAdminDashboard: React.FC = () => {
                     </div>
                   <textarea
                     rows={4}
-                    rows={6}
+
                     value={termsContent}
                     onChange={(e) => setTermsContent(e.target.value)}
                     placeholder="Opcional: agrega cláusulas propias del gimnasio (reembolsos, conducta, horarios, etc.)..."
@@ -2102,7 +2103,7 @@ export const GymAdminDashboard: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setLegalPrintMode('waiver')}
+                        onClick={() => setLegalPrintMode('privacy')}
                         className="text-[11px] px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
                       >
                         Imprimir / Vista previa
@@ -2110,7 +2111,7 @@ export const GymAdminDashboard: React.FC = () => {
                     </div>
                   <textarea
                     rows={4}
-                    rows={6}
+
                     value={privacyContent}
                     onChange={(e) => setPrivacyContent(e.target.value)}
                     placeholder="Opcional: detalla el tratamiento de datos personales del gimnasio..."
@@ -2248,14 +2249,13 @@ export const GymAdminDashboard: React.FC = () => {
     </div>
   );
 
-
-      {legalPrintMode && tenant && (
+      {showWaiverPrintModal && tenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 print:static print:bg-white print:p-0">
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-6 text-zinc-100 space-y-5 print:max-h-none print:border-0 print:bg-white print:text-black">
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 print:border-black/20">
               <div className="flex items-center gap-3">
                 {tenant?.logoUrl && (
-                  <img src={tenant?.logoUrl} alt={tenant?.brandName || ''} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />
+                  <img src={tenant?.logoUrl} alt={tenant?.brandName || ""} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />
                 )}
                 <div>
                   <h3 className="text-lg font-bold text-white print:text-black">{tenant?.brandName}</h3>
@@ -2283,22 +2283,12 @@ export const GymAdminDashboard: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <h4 className="text-base font-bold text-amber-300 print:text-black">
-                {legalPrintMode === 'terms'
-                  ? termsTitle
-                  : legalPrintMode === 'privacy'
-                    ? privacyTitle
-                    : waiverTitle}
-              </h4>
+              <h4 className="text-base font-bold text-amber-300 print:text-black">{waiverTitle}</h4>
               <p className="text-xs text-zinc-400 print:text-zinc-600">
-                Versión {legalPrintMode === 'waiver' ? waiverVersion || '1.0' : legalVersion || '1.0'} · Fecha: {new Date().toLocaleDateString('es-EC')}
+                Versión {waiverVersion || '1.0'} · Fecha: {new Date().toLocaleDateString('es-EC')}
               </p>
               <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200 print:text-black pt-2">
-                {legalPrintMode === 'terms'
-                  ? termsContent || DEFAULT_TERMS_TEMPLATE
-                  : legalPrintMode === 'privacy'
-                    ? privacyContent || DEFAULT_PRIVACY_TEMPLATE
-                    : waiverContent || DEFAULT_WAIVER_TEMPLATE}
+                {waiverContent || DEFAULT_WAIVER_TEMPLATE}
               </div>
             </div>
 
@@ -2317,7 +2307,4 @@ export const GymAdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
-      </div>
-    </div>
-  );
 };
