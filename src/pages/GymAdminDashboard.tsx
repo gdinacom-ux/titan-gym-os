@@ -2239,6 +2239,36 @@ export const GymAdminDashboard: React.FC = () => {
 
       <div className="print:hidden"><GymMusicPlayer refreshTrigger={musicRefreshKey} /></div>
 
+      {legalPrintMode && tenant && typeof document !== 'undefined' && createPortal(
+        <div id="legal-print-modal" className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 p-4 print:static print:bg-white print:p-0">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-6 text-zinc-100 space-y-5 print:max-h-none print:border-0 print:bg-white print:text-black">
+            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 print:border-black/20">
+              <div className="flex items-center gap-3">
+                {tenant?.logoUrl && <img src={tenant?.logoUrl} alt={tenant?.brandName || ''} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />}
+                <div>
+                  <h3 className="text-lg font-bold text-white print:text-black">{tenant?.brandName}</h3>
+                  <p className="text-xs text-zinc-400 print:text-zinc-600">{[tenant?.address, tenant?.phone, tenant?.contactEmail].filter(Boolean).join(' · ')}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 print:hidden">
+                <button type="button" onClick={() => window.print()} className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold">Imprimir</button>
+                <button type="button" onClick={() => setLegalPrintMode(null)} className="px-3 py-1.5 rounded-lg border border-white/15 text-xs text-zinc-300">Cerrar</button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <h4 className="text-base font-bold text-amber-300 print:text-black">{legalPrintMode === 'terms' ? termsTitle : legalPrintMode === 'privacy' ? privacyTitle : waiverTitle}</h4>
+              <p className="text-xs text-zinc-400 print:text-zinc-600">Versión {legalPrintMode === 'waiver' ? waiverVersion || '1.0' : ((tenant?.config as { legalVersion?: string } | undefined)?.legalVersion || '1.0')} · Fecha: {new Date().toLocaleDateString('es-EC')}</p>
+              <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200 print:text-black pt-2">{legalPrintMode === 'terms' ? termsContent || DEFAULT_TERMS_TEMPLATE : legalPrintMode === 'privacy' ? privacyContent || DEFAULT_PRIVACY_TEMPLATE : waiverContent || DEFAULT_WAIVER_TEMPLATE}</div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-10 border-t border-white/10 print:border-black/20 text-xs">
+              <div className="space-y-2"><div className="h-14 border-b border-zinc-500 print:border-black" /><p className="font-semibold text-white print:text-black">Firma del atleta / cliente</p><p className="text-zinc-400 print:text-zinc-600">Nombre y cédula / ID</p></div>
+              <div className="space-y-2"><div className="h-14 border-b border-zinc-500 print:border-black" /><p className="font-semibold text-white print:text-black">Representante legal (si aplica)</p><p className="text-zinc-400 print:text-zinc-600">Fecha y hora de recepción</p></div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       <ResetPasswordModal
         targetUser={resetPasswordTarget}
         onClose={() => setResetPasswordTarget(null)}
@@ -2250,62 +2280,4 @@ export const GymAdminDashboard: React.FC = () => {
     </div>
   );
 
-      {showWaiverPrintModal && tenant && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 print:static print:bg-white print:p-0">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-6 text-zinc-100 space-y-5 print:max-h-none print:border-0 print:bg-white print:text-black">
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 print:border-black/20">
-              <div className="flex items-center gap-3">
-                {tenant?.logoUrl && (
-                  <img src={tenant?.logoUrl} alt={tenant?.brandName || ""} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />
-                )}
-                <div>
-                  <h3 className="text-lg font-bold text-white print:text-black">{tenant?.brandName}</h3>
-                  <p className="text-xs text-zinc-400 print:text-zinc-600">
-                    {[tenant?.address, tenant?.phone, tenant?.contactEmail].filter(Boolean).join(' · ')}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 print:hidden">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold"
-                >
-                  Imprimir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLegalPrintMode(null)}
-                  className="px-3 py-1.5 rounded-lg border border-white/15 text-xs text-zinc-300"
-                >
-                  Cerrar
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="text-base font-bold text-amber-300 print:text-black">{waiverTitle}</h4>
-              <p className="text-xs text-zinc-400 print:text-zinc-600">
-                Versión {waiverVersion || '1.0'} · Fecha: {new Date().toLocaleDateString('es-EC')}
-              </p>
-              <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200 print:text-black pt-2">
-                {waiverContent || DEFAULT_WAIVER_TEMPLATE}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-10 border-t border-white/10 print:border-black/20 text-xs">
-              <div className="space-y-2">
-                <div className="h-14 border-b border-zinc-500 print:border-black" />
-                <p className="font-semibold text-white print:text-black">Firma del atleta / cliente</p>
-                <p className="text-zinc-400 print:text-zinc-600">Nombre y cédula / ID</p>
-              </div>
-              <div className="space-y-2">
-                <div className="h-14 border-b border-zinc-500 print:border-black" />
-                <p className="font-semibold text-white print:text-black">Representante legal (si aplica)</p>
-                <p className="text-zinc-400 print:text-zinc-600">Fecha y hora de recepción</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 };
