@@ -318,11 +318,16 @@ export const AthleteRegisterPage: React.FC = () => {
                   He leído y acepto los{' '}
                   <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-amber-400 hover:underline">
                     Términos y Condiciones
-                  </a>{' '}
-                  (incluye descargo médico/físico) y la{' '}
+                  </a>
+                  , la{' '}
                   <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-amber-400 hover:underline">
                     Política de Privacidad
-                  </a>.
+                  </a>{' '}
+                  y el{' '}
+                  <a href="/exoneracion" target="_blank" rel="noopener noreferrer" className="text-amber-400 hover:underline">
+                    Acta de Exoneración de Riesgos
+                  </a>
+                  .
                 </span>
               </label>
 
