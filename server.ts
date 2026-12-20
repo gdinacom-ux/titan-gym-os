@@ -1241,6 +1241,16 @@ const app = express();
             allowGoogleAuth: z.boolean(),
             maxAthletes: z.number().int().min(10).max(5000),
             complianceRegion: z.enum(['GDPR', 'COL_1581', 'MX_LFPDPPP']),
+            termsTitle: z.string().max(160).optional(),
+            termsContent: z.string().max(20000).optional(),
+            privacyTitle: z.string().max(160).optional(),
+            privacyContent: z.string().max(20000).optional(),
+            legalVersion: z.string().max(20).optional(),
+            legalUpdatedAt: z.string().max(40).optional(),
+            waiverEnabled: z.boolean().optional(),
+            waiverTitle: z.string().max(160).optional(),
+            waiverContent: z.string().max(20000).optional(),
+            waiverVersion: z.string().max(20).optional(),
           })
           .optional(),
       });

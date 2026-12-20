@@ -55,6 +55,16 @@ export interface TenantConfig {
   allowGoogleAuth: boolean;
   maxAthletes: number;
   complianceRegion: 'GDPR' | 'COL_1581' | 'MX_LFPDPPP';
+  termsTitle?: string;
+  termsContent?: string;
+  privacyTitle?: string;
+  privacyContent?: string;
+  legalVersion?: string;
+  legalUpdatedAt?: string;
+  waiverEnabled?: boolean;
+  waiverTitle?: string;
+  waiverContent?: string;
+  waiverVersion?: string;
 }
 
 export interface Tenant {
@@ -95,6 +105,8 @@ export interface AthleteProfile {
   consentProgressPhotos: boolean;
   membershipStatus: 'active' | 'overdue' | 'paused';
   membershipPlanId?: string;
+  waiverAcceptedAt?: string;
+  waiverVersion?: string;
   lastActiveAt: string;
 }
 
