@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -2236,7 +2237,7 @@ export const GymAdminDashboard: React.FC = () => {
         }}
       />
 
-      <GymMusicPlayer refreshTrigger={musicRefreshKey} />
+      <div className="print:hidden"><GymMusicPlayer refreshTrigger={musicRefreshKey} /></div>
 
       <ResetPasswordModal
         targetUser={resetPasswordTarget}
