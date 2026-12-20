@@ -23,7 +23,9 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
       : cfg?.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico';
 
   const version = isWaiver ? cfg?.waiverVersion || '1.0' : cfg?.legalVersion || '1.0';
-  const customContent = isTerms ? cfg?.termsContent : isPrivacy ? cfg?.privacyContent : cfg?.waiverContent;
+  const customContent = (
+    isTerms ? cfg?.termsContent : isPrivacy ? cfg?.privacyContent : cfg?.waiverContent
+  )?.trim();
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 px-4 py-10">
@@ -87,11 +89,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
             </div>
           </div>
 
-          {customContent && customContent.trim().length > 0 ? (
-            <div className="space-y-4 text-sm leading-relaxed text-zinc-300 whitespace-pre-wrap">
-              {customContent}
-            </div>
-          ) : isTerms ? (
+          {isTerms ? (
             <div className="space-y-5 text-sm leading-relaxed text-zinc-300">
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">1. Naturaleza del servicio (Plataforma SaaS)</h2>
@@ -143,6 +141,17 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
                   al ingresar y utilizar las instalaciones bajo mi propio riesgo.
                 </p>
               </section>
+            </div>
+          )}
+
+          {customContent && (
+            <div className="pt-5 border-t border-zinc-800 space-y-2">
+              <h2 className="text-base font-semibold text-amber-300">
+                Anexo y cláusulas adicionales de {brandName}
+              </h2>
+              <div className="text-sm leading-relaxed text-zinc-200 whitespace-pre-wrap">
+                {customContent}
+              </div>
             </div>
           )}
         </div>

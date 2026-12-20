@@ -164,7 +164,13 @@ export const GymAdminDashboard: React.FC = () => {
   const [waiverTitle, setWaiverTitle] = useState(
     tenant?.config.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico',
   );
-  const [waiverContent, setWaiverContent] = useState(tenant?.config.waiverContent || '');
+  const DEFAULT_WAIVER_TEMPLATE = [
+    '1. Reconocimiento de riesgos: Declaro que conozco los riesgos inherentes al entrenamiento físico, fuerza, acondicionamiento y uso de máquinas o espacios deportivos.',
+    '2. Condición física y médica: Manifiesto que me encuentro en condiciones aptas para entrenar y que informaré al gimnasio sobre cualquier lesión, restricción médica o síntoma.',
+    '3. Responsabilidad de ingreso y uso: Acepto que el ingreso y uso de las instalaciones se realiza bajo mi propia responsabilidad, respetando las normas de seguridad, horarios y uso correcto del equipo.',
+    '4. Emergencias y menores de edad: Autorizo la gestión de atención prehospitalaria de urgencia en caso necesario. Para menores de edad, se requiere autorización expresa de su representante legal.',
+  ].join('\n\n');
+  const [waiverContent, setWaiverContent] = useState(tenant?.config.waiverContent || DEFAULT_WAIVER_TEMPLATE);
   const [waiverVersion, setWaiverVersion] = useState(tenant?.config.waiverVersion || '1.0');
   const [autoDeloadRpe, setAutoDeloadRpe] = useState(tenant?.config.autoDeloadRpe ?? true);
   const [logoUploading, setLogoUploading] = useState(false);
@@ -2095,7 +2101,16 @@ export const GymAdminDashboard: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs text-neutral-300 mb-1">Texto del Acta de Exoneración</label>
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs text-neutral-300">Texto del Acta de Exoneración</label>
+                      <button
+                        type="button"
+                        onClick={() => setWaiverContent(DEFAULT_WAIVER_TEMPLATE)}
+                        className="text-[11px] text-amber-300 hover:text-amber-200 underline"
+                      >
+                        Cargar plantilla base
+                      </button>
+                    </div>
                     <textarea
                       rows={5}
                       value={waiverContent}
