@@ -161,7 +161,7 @@ export const GymAdminDashboard: React.FC = () => {
   const [privacyTitle, setPrivacyTitle] = useState(tenant?.config.privacyTitle || 'Política de Privacidad');
   const [privacyContent, setPrivacyContent] = useState(tenant?.config.privacyContent || '');
   const [legalVersion, setLegalVersion] = useState(tenant?.config.legalVersion || '1.0');
-  const [waiverEnabled, setWaiverEnabled] = useState(tenant?.config.waiverEnabled ?? false);
+  const [waiverEnabled, setWaiverEnabled] = useState(tenant?.config.waiverEnabled ?? true);
   const [waiverTitle, setWaiverTitle] = useState(
     tenant?.config.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico',
   );
