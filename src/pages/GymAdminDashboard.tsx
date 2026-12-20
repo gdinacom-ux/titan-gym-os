@@ -2252,7 +2252,7 @@ export const GymAdminDashboard: React.FC = () => {
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 print:border-black/20">
               <div className="flex items-center gap-3">
                 {tenant?.logoUrl && (
-                  <img src={tenant.logoUrl} alt={tenant.brandName} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />
+                  <img src={tenant?.logoUrl} alt={tenant?.brandName || ""} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />
                 )}
                 <div>
                   <h3 className="text-lg font-bold text-white print:text-black">{tenant?.brandName}</h3>
