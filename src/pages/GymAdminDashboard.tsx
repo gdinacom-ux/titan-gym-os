@@ -155,6 +155,17 @@ export const GymAdminDashboard: React.FC = () => {
     tenant?.config.complianceRegion || 'GDPR',
   );
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(tenant?.config.leaderboardOptIn ?? true);
+  const [termsTitle, setTermsTitle] = useState(tenant?.config.termsTitle || 'Términos y Condiciones');
+  const [termsContent, setTermsContent] = useState(tenant?.config.termsContent || '');
+  const [privacyTitle, setPrivacyTitle] = useState(tenant?.config.privacyTitle || 'Política de Privacidad');
+  const [privacyContent, setPrivacyContent] = useState(tenant?.config.privacyContent || '');
+  const [legalVersion, setLegalVersion] = useState(tenant?.config.legalVersion || '1.0');
+  const [waiverEnabled, setWaiverEnabled] = useState(tenant?.config.waiverEnabled ?? false);
+  const [waiverTitle, setWaiverTitle] = useState(
+    tenant?.config.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico',
+  );
+  const [waiverContent, setWaiverContent] = useState(tenant?.config.waiverContent || '');
+  const [waiverVersion, setWaiverVersion] = useState(tenant?.config.waiverVersion || '1.0');
   const [autoDeloadRpe, setAutoDeloadRpe] = useState(tenant?.config.autoDeloadRpe ?? true);
   const [logoUploading, setLogoUploading] = useState(false);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -548,6 +559,16 @@ export const GymAdminDashboard: React.FC = () => {
             ...tenant.config,
             complianceRegion,
             leaderboardOptIn,
+            termsTitle: termsTitle.trim() || undefined,
+            termsContent: termsContent.trim() || undefined,
+            privacyTitle: privacyTitle.trim() || undefined,
+            privacyContent: privacyContent.trim() || undefined,
+            legalVersion: legalVersion.trim() || '1.0',
+            legalUpdatedAt: new Date().toISOString(),
+            waiverEnabled,
+            waiverTitle: waiverTitle.trim() || undefined,
+            waiverContent: waiverContent.trim() || undefined,
+            waiverVersion: waiverVersion.trim() || '1.0',
             autoDeloadRpe,
           },
         }),
@@ -1981,6 +2002,110 @@ export const GymAdminDashboard: React.FC = () => {
               >
                 Aplicar marca en vivo
               </button>
+
+              {/* Documentos Legales y Acta de Exoneración de Riesgos */}
+              <div className="pt-4 border-t border-white/10 space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-white">Documentos Legales (LOPDP) y Acta de Riesgos</h3>
+                  <p className="text-xs text-neutral-400">
+                    Si dejas Términos o Privacidad en blanco, se mostrarán los textos base de la plataforma.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs text-neutral-300 mb-1">Título Términos y Condiciones</label>
+                    <input
+                      value={termsTitle}
+                      onChange={(e) => setTermsTitle(e.target.value)}
+                      className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-neutral-300 mb-1">Versión legal</label>
+                    <input
+                      value={legalVersion}
+                      onChange={(e) => setLegalVersion(e.target.value)}
+                      placeholder="1.0"
+                      className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-neutral-300 mb-1">Contenido de Términos y Condiciones</label>
+                  <textarea
+                    rows={4}
+                    value={termsContent}
+                    onChange={(e) => setTermsContent(e.target.value)}
+                    placeholder="Opcional: agrega cláusulas propias del gimnasio (reembolsos, conducta, horarios, etc.)..."
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-neutral-300 mb-1">Título Política de Privacidad</label>
+                  <input
+                    value={privacyTitle}
+                    onChange={(e) => setPrivacyTitle(e.target.value)}
+                    className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-neutral-300 mb-1">Contenido de Política de Privacidad</label>
+                  <textarea
+                    rows={4}
+                    value={privacyContent}
+                    onChange={(e) => setPrivacyContent(e.target.value)}
+                    placeholder="Opcional: detalla el tratamiento de datos personales del gimnasio..."
+                    className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-amber-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={waiverEnabled}
+                      onChange={(e) => setWaiverEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-amber-500"
+                    />
+                    Activar Acta de Exoneración de Responsabilidad y Riesgo Físico (documento separado)
+                  </label>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="md:col-span-2">
+                      <label className="block text-xs text-neutral-300 mb-1">Título del Acta</label>
+                      <input
+                        value={waiverTitle}
+                        onChange={(e) => setWaiverTitle(e.target.value)}
+                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-neutral-300 mb-1">Versión del Acta</label>
+                      <input
+                        value={waiverVersion}
+                        onChange={(e) => setWaiverVersion(e.target.value)}
+                        placeholder="1.0"
+                        className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-neutral-300 mb-1">Texto del Acta de Exoneración</label>
+                    <textarea
+                      rows={5}
+                      value={waiverContent}
+                      onChange={(e) => setWaiverContent(e.target.value)}
+                      placeholder="Declaro que conozco los riesgos inherentes a la práctica de ejercicio físico y asumo total responsabilidad al ingresar a las instalaciones..."
+                      className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+              </div>
             </form>
           )}
 
