@@ -2251,13 +2251,13 @@ export const GymAdminDashboard: React.FC = () => {
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-6 text-zinc-100 space-y-5 print:max-h-none print:border-0 print:bg-white print:text-black">
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 print:border-black/20">
               <div className="flex items-center gap-3">
-                {tenant.logoUrl && (
+                {tenant?.logoUrl && (
                   <img src={tenant.logoUrl} alt={tenant.brandName} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />
                 )}
                 <div>
-                  <h3 className="text-lg font-bold text-white print:text-black">{tenant.brandName}</h3>
+                  <h3 className="text-lg font-bold text-white print:text-black">{tenant?.brandName}</h3>
                   <p className="text-xs text-zinc-400 print:text-zinc-600">
-                    {[tenant.address, tenant.phone, tenant.contactEmail].filter(Boolean).join(' · ')}
+                    {[tenant?.address, tenant?.phone, tenant?.contactEmail].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               </div>
