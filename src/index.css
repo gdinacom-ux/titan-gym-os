@@ -56,3 +56,27 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #3B4252;
 }
+
+@media print {
+  body:has(#legal-print-modal) > #root {
+    display: none !important;
+  }
+  body:has(#legal-print-modal) #legal-print-modal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  body:has(#legal-print-modal) #legal-print-modal > div {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+}

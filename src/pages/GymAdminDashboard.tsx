@@ -2241,7 +2241,7 @@ export const GymAdminDashboard: React.FC = () => {
 
       {legalPrintMode && tenant && typeof document !== 'undefined' && createPortal(
         <div id="legal-print-modal" className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 p-4 print:static print:bg-white print:p-0">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-6 text-zinc-100 space-y-5 print:max-h-none print:border-0 print:bg-white print:text-black">
+          <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-6 text-zinc-100 space-y-5 print:max-h-none print:overflow-visible print:border-0 print:bg-white print:text-black">
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 print:border-black/20">
               <div className="flex items-center gap-3">
                 {tenant?.logoUrl && <img src={tenant?.logoUrl} alt={tenant?.brandName || ''} className="h-12 w-12 rounded-lg object-contain bg-white/5 p-1" />}
@@ -2258,7 +2258,7 @@ export const GymAdminDashboard: React.FC = () => {
             <div className="space-y-2">
               <h4 className="text-base font-bold text-amber-300 print:text-black">{legalPrintMode === 'terms' ? termsTitle : legalPrintMode === 'privacy' ? privacyTitle : waiverTitle}</h4>
               <p className="text-xs text-zinc-400 print:text-zinc-600">Versión {legalPrintMode === 'waiver' ? waiverVersion || '1.0' : ((tenant?.config as { legalVersion?: string } | undefined)?.legalVersion || '1.0')} · Fecha: {new Date().toLocaleDateString('es-EC')}</p>
-              <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200 print:text-black pt-2">{legalPrintMode === 'terms' ? termsContent || DEFAULT_TERMS_TEMPLATE : legalPrintMode === 'privacy' ? privacyContent || DEFAULT_PRIVACY_TEMPLATE : waiverContent || DEFAULT_WAIVER_TEMPLATE}</div>
+              <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200 print:text-black pt-2 break-words">{legalPrintMode === 'terms' ? termsContent || DEFAULT_TERMS_TEMPLATE : legalPrintMode === 'privacy' ? privacyContent || DEFAULT_PRIVACY_TEMPLATE : waiverContent || DEFAULT_WAIVER_TEMPLATE}</div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-10 border-t border-white/10 print:border-black/20 text-xs">
               <div className="space-y-2"><div className="h-14 border-b border-zinc-500 print:border-black" /><p className="font-semibold text-white print:text-black">Firma del atleta / cliente</p><p className="text-zinc-400 print:text-zinc-600">Nombre y cédula / ID</p></div>
