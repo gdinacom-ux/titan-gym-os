@@ -777,6 +777,7 @@ const app = express();
     asyncHandler(async (req, res) => {
       const schema = z.object({
         acceptTerms: z.literal(true),
+        acceptWaiver: z.boolean().optional(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) {
@@ -784,11 +785,27 @@ const app = express();
       }
 
       const me = req.currentUser!;
+      const now = new Date();
+      const tenantRow = me.tenantId && me.tenantId !== 'platform'
+        ? await prisma.tenant.findUnique({ where: { id: me.tenantId }, select: { config: true } })
+        : null;
+      const tCfg = (tenantRow?.config && typeof tenantRow.config === 'object' ? tenantRow.config : {}) as Record<string, unknown>;
+      const termsVersion = typeof tCfg.legalVersion === 'string' && tCfg.legalVersion.trim() ? tCfg.legalVersion.trim() : '1.0';
+      const waiverVersion = typeof tCfg.waiverVersion === 'string' && tCfg.waiverVersion.trim() ? tCfg.waiverVersion.trim() : '1.0';
+      const nextAthleteProfile = parsed.data.acceptWaiver
+        ? ({
+            ...(me.athleteProfile || {}),
+            waiverAcceptedAt: now.toISOString(),
+            waiverVersion,
+          } as unknown as Prisma.InputJsonValue)
+        : undefined;
+
       const updated = await prisma.user.update({
         where: { id: me.id },
         data: {
-          acceptedTermsAt: new Date(),
-          termsVersion: '1.0',
+          acceptedTermsAt: now,
+          termsVersion,
+          ...(nextAthleteProfile ? { athleteProfile: nextAthleteProfile } : {}),
         },
       });
 

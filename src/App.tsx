@@ -111,7 +111,10 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/onboarding" element={<OnboardingPage />} />
             <Route path="/register" element={<AthleteRegisterPage />} />
-            <Route path="/register/:slug" element={<AthleteRegisterPage />} />`n            <Route path="/terminos" element={<LegalPage mode="terms" />} />`n            <Route path="/privacidad" element={<LegalPage mode="privacy" />} />
+            <Route path="/register/:slug" element={<AthleteRegisterPage />} />
+            <Route path="/terminos" element={<LegalPage mode="terms" />} />
+            <Route path="/privacidad" element={<LegalPage mode="privacy" />} />
+            <Route path="/exoneracion" element={<LegalPage mode="waiver" />} />
 
             <Route
               path="/athlete/*"
