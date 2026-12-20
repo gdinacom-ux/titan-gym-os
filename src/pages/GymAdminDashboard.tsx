@@ -2237,7 +2237,7 @@ export const GymAdminDashboard: React.FC = () => {
         }}
       />
 
-      <div className="print:hidden"><GymMusicPlayer refreshTrigger={musicRefreshKey} /></div>
+      {section === 'music' && (<div className="print:hidden"><GymMusicPlayer refreshTrigger={musicRefreshKey} /></div>)}
 
       {legalPrintMode && tenant && typeof document !== 'undefined' && createPortal(
         <div id="legal-print-modal" className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 p-4 print:static print:bg-white print:p-0">
