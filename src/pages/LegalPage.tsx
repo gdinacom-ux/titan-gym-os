@@ -13,12 +13,18 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
   const activeTenant = tenant || fetchedTenant;
   const cfg = activeTenant?.config;
   const brandName = activeTenant?.brandName || 'Titan Gym OS';
+
   const resolvedSlug = (
     activeTenant?.slug ||
     new URLSearchParams(window.location.search).get('tenant') ||
+    new URLSearchParams(window.location.search).get('slug') ||
     localStorage.getItem('titan_last_tenant_slug') ||
+    localStorage.getItem('tenantSlug') ||
     ''
-  ).trim().toLowerCase();
+  )
+    .trim()
+    .toLowerCase();
+
   const legalQuery = resolvedSlug ? `?tenant=${encodeURIComponent(resolvedSlug)}` : '';
 
   useEffect(() => {
@@ -67,15 +73,14 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
 
   const isTerms = mode === 'terms';
   const isPrivacy = mode === 'privacy';
-  const isWaiver = mode === 'waiver';
 
   const title = isTerms
-    ? cfg?.termsTitle || 'Términos y Condiciones de Uso'
+    ? cfg?.termsTitle || 'T?rminos y Condiciones de Uso'
     : isPrivacy
-      ? cfg?.privacyTitle || 'Política de Privacidad y Protección de Datos'
-      : cfg?.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico';
+      ? cfg?.privacyTitle || 'Pol?tica de Privacidad y Protecci?n de Datos'
+      : cfg?.waiverTitle || 'Acta de Exoneraci?n de Responsabilidad y Riesgo F?sico';
 
-  const version = isWaiver ? cfg?.waiverVersion || '1.0' : cfg?.legalVersion || '1.0';
+  const version = !isTerms && !isPrivacy ? cfg?.waiverVersion || '1.0' : cfg?.legalVersion || '1.0';
   const customContent = (
     isTerms ? cfg?.termsContent : isPrivacy ? cfg?.privacyContent : cfg?.waiverContent
   )?.trim();
@@ -100,7 +105,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
                   : 'border-zinc-800 text-zinc-400 hover:text-white'
               }`}
             >
-              Términos
+              T?rminos
             </Link>
             <Link
               to={`/privacidad${legalQuery}`}
@@ -115,12 +120,12 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
             <Link
               to={`/exoneracion${legalQuery}`}
               className={`px-3 py-1.5 rounded-lg border transition-colors ${
-                isWaiver
+                !isTerms && !isPrivacy
                   ? 'border-amber-500/60 bg-amber-500/10 text-amber-300'
                   : 'border-zinc-800 text-zinc-400 hover:text-white'
               }`}
             >
-              Exoneración de Riesgos
+              Exoneraci?n de Riesgos
             </Link>
           </div>
         </div>
@@ -137,42 +142,45 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-white">{title}</h1>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Versión {version} · {brandName}
+                Versi?n {version} ? {brandName}
               </p>
             </div>
           </div>
 
-          {isTerms ? (
+          {customContent ? (
+            <div className="text-sm leading-relaxed text-zinc-200 whitespace-pre-wrap">
+              {customContent}
+            </div>
+          ) : isTerms ? (
             <div className="space-y-5 text-sm leading-relaxed text-zinc-300">
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">1. Naturaleza del servicio (SaaS)</h2>
                 <p>
-                  Titan Gym OS provee la plataforma tecnológica para la gestión de gimnasios, boxes o centros de
+                  Titan Gym OS provee la plataforma tecnol?gica para la gesti?n de gimnasios, boxes o centros de
                   acondicionamiento funcional, programas, asistencia y avisos. Cada sede opera de forma independiente en
-                  cuotas, congelamientos, reembolsos, horarios y atención presencial.
+                  cuotas, congelamientos, reembolsos, horarios y atenci?n presencial.
                 </p>
               </section>
               <section className="space-y-2">
-                <h2 className="text-base font-semibold text-white">2. Cuenta, acceso y membresías</h2>
+                <h2 className="text-base font-semibold text-white">2. Cuenta, acceso y membres?as</h2>
                 <p>
-                  El atleta es responsable de la veracidad de sus datos y de la custodia de su contraseña. La
-                  activación, pausa o suspensión de la cuenta depende de la vigencia del plan y de las
-                  políticas internas del centro.
+                  El atleta es responsable de la veracidad de sus datos y de la custodia de su contrase?a. La
+                  activaci?n, pausa o suspensi?n de la cuenta depende de la vigencia del plan y de las pol?ticas internas
+                  del centro.
                 </p>
               </section>
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">3. Normas de uso y convivencia</h2>
                 <p>
-                  Se exige respeto al personal y a los demás usuarios, uso correcto de máquinas, pesas,
-                  barras y estructuras, y prohibición de accesos no autorizados o actividades comerciales sin
-                  autorización previa.
+                  Se exige respeto al personal y a los dem?s usuarios, uso correcto de m?quinas, pesas, barras y
+                  estructuras, y prohibici?n de accesos no autorizados o actividades comerciales sin autorizaci?n previa.
                 </p>
               </section>
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">4. Cambios y soporte</h2>
                 <p>
                   Los ajustes de horarios, entrenadores o condiciones se notifican por los canales oficiales. Las
-                  solicitudes de facturación o asistencia presencial se atienden ante la administración.
+                  solicitudes de facturaci?n o asistencia presencial se atienden ante la administraci?n.
                 </p>
               </section>
             </div>
@@ -181,71 +189,59 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">1. Responsable y encargado (LOPDP)</h2>
                 <p>
-                  {brandName} actúa como responsable del tratamiento de los datos de sus atletas; la plataforma
-                  tecnológica opera como encargado bajo las instrucciones configuradas por la sede.
+                  {brandName} act?a como responsable del tratamiento de los datos de sus atletas; la plataforma
+                  tecnol?gica opera como encargado bajo las instrucciones configuradas por la sede.
                 </p>
               </section>
               <section className="space-y-2">
-                <h2 className="text-base font-semibold text-white">2. Categorías y finalidad</h2>
+                <h2 className="text-base font-semibold text-white">2. Categor?as y finalidad</h2>
                 <p>
-                  Se tratan datos de identificación, contacto, asistencia, membresías y métricas
-                  deportivas para gestionar rutinas, seguimiento de progreso, soporte y avisos operativos (incluidas
-                  notificaciones si el usuario las habilita).
+                  Se tratan datos de identificaci?n, contacto, asistencia, membres?as y m?tricas deportivas para gestionar
+                  rutinas, seguimiento de progreso, soporte y avisos operativos (incluidas notificaciones si el usuario
+                  las habilita).
                 </p>
               </section>
               <section className="space-y-2">
-                <h2 className="text-base font-semibold text-white">3. Base legal, conservación y seguridad</h2>
+                <h2 className="text-base font-semibold text-white">3. Base legal, conservaci?n y seguridad</h2>
                 <p>
-                  El tratamiento se sustenta en la relación de servicio, el consentimiento cuando aplique y
-                  obligaciones legales. Se aplican controles de acceso y cifrado en tránsito, conservando los datos
-                  mientras la cuenta esté activa o por los plazos exigidos por ley.
+                  El tratamiento se sustenta en la relaci?n de servicio, el consentimiento cuando aplique y obligaciones
+                  legales. Se aplican controles de acceso y cifrado en tr?nsito, conservando los datos mientras la cuenta
+                  est? activa o por los plazos exigidos por ley.
                 </p>
               </section>
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">4. Derechos del titular (ARCO+)</h2>
                 <p>
-                  El atleta puede solicitar acceso, rectificación, actualización, eliminación,
-                  oposición o portabilidad de sus datos contactando directamente a la administración de{' '}
-                  {brandName}.
+                  El atleta puede solicitar acceso, rectificaci?n, actualizaci?n, eliminaci?n, oposici?n o portabilidad de
+                  sus datos contactando directamente a la administraci?n de {brandName}.
                 </p>
               </section>
             </div>
           ) : (
             <div className="space-y-5 text-sm leading-relaxed text-zinc-300">
               <section className="space-y-2">
-                <h2 className="text-base font-semibold text-white">1. Reconocimiento de riesgos físicos</h2>
+                <h2 className="text-base font-semibold text-white">1. Reconocimiento de riesgos f?sicos</h2>
                 <p>
-                  Declaro conocer que el entrenamiento de fuerza, acondicionamiento metabólico, halterofilia,
-                  gimnasia deportiva y uso de instalaciones conlleva riesgos inherentes de lesión muscular,
-                  articular, cardiovascular o de otra índole.
+                  Declaro conocer que el entrenamiento de fuerza, acondicionamiento metab?lico, halterofilia, gimnasia
+                  deportiva y uso de instalaciones conlleva riesgos inherentes de lesi?n muscular, articular,
+                  cardiovascular o de otra ?ndole.
                 </p>
               </section>
               <section className="space-y-2">
-                <h2 className="text-base font-semibold text-white">2. Aptitud médica y responsabilidad</h2>
+                <h2 className="text-base font-semibold text-white">2. Aptitud m?dica y responsabilidad</h2>
                 <p>
-                  Manifiesto encontrarme en condiciones físicas adecuadas para entrenar (o haber consultado
-                  previamente con un profesional de salud) y asumo responsabilidad por el uso seguro de equipos y cargas.
+                  Manifiesto encontrarme en condiciones f?sicas adecuadas para entrenar (o haber consultado previamente
+                  con un profesional de salud) y asumo responsabilidad por el uso seguro de equipos y cargas.
                 </p>
               </section>
               <section className="space-y-2">
                 <h2 className="text-base font-semibold text-white">3. Emergencias y constancia</h2>
                 <p>
                   Autorizo primeros auxilios o traslado de emergencia si fuera necesario y acepto que la constancia de
-                  esta versión quede registrada junto con la fecha de aceptación (o representante legal en
-                  menores de edad).
+                  esta versi?n quede registrada junto con la fecha de aceptaci?n (o representante legal en menores de
+                  edad).
                 </p>
               </section>
-            </div>
-          )}
-
-          {customContent && (
-            <div className="pt-5 border-t border-zinc-800 space-y-2">
-              <h2 className="text-base font-semibold text-amber-300">
-                Anexo y cláusulas adicionales de {brandName}
-              </h2>
-              <div className="text-sm leading-relaxed text-zinc-200 whitespace-pre-wrap">
-                {customContent}
-              </div>
             </div>
           )}
         </div>
