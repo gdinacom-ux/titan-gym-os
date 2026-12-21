@@ -75,7 +75,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
   const isPrivacy = mode === 'privacy';
 
   const title = isTerms
-    ? cfg?.termsTitle || 'T?rminos y Condiciones de Uso'
+    ? cfg?.termsTitle || 'Términos y Condiciones de Uso'
     : isPrivacy
       ? cfg?.privacyTitle || 'Pol?tica de Privacidad y Protecci?n de Datos'
       : cfg?.waiverTitle || 'Acta de Exoneraci?n de Responsabilidad y Riesgo F?sico';
@@ -105,7 +105,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
                   : 'border-zinc-800 text-zinc-400 hover:text-white'
               }`}
             >
-              T?rminos
+              Términos
             </Link>
             <Link
               to={`/privacidad${legalQuery}`}
@@ -125,7 +125,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
                   : 'border-zinc-800 text-zinc-400 hover:text-white'
               }`}
             >
-              Exoneraci?n de Riesgos
+              Exoneración de Riesgos
             </Link>
           </div>
         </div>
@@ -142,7 +142,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-white">{title}</h1>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Versi?n {version} ? {brandName}
+                Versión {version} · {brandName}
               </p>
             </div>
           </div>
