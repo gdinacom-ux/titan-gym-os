@@ -52,6 +52,16 @@ export const AthleteRegisterPage: React.FC = () => {
   const activeBrand = publicTenants.find((t) => t.slug === selectedSlug) || publicTenants[0];
 
   useEffect(() => {
+    if (selectedSlug) {
+      try {
+        localStorage.setItem('titan_last_tenant_slug', selectedSlug.toLowerCase());
+      } catch {
+        // Ignorar errores de storage
+      }
+    }
+  }, [selectedSlug]);
+
+  useEffect(() => {
     if (activeBrand) {
       applyTenantTheme({
         ...(activeBrand as unknown as Tenant),

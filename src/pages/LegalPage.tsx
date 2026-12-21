@@ -13,6 +13,13 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
   const activeTenant = tenant || fetchedTenant;
   const cfg = activeTenant?.config;
   const brandName = activeTenant?.brandName || 'Titan Gym OS';
+  const resolvedSlug = (
+    activeTenant?.slug ||
+    new URLSearchParams(window.location.search).get('tenant') ||
+    localStorage.getItem('titan_last_tenant_slug') ||
+    ''
+  ).trim().toLowerCase();
+  const legalQuery = resolvedSlug ? `?tenant=${encodeURIComponent(resolvedSlug)}` : '';
 
   useEffect(() => {
     if (tenant?.config) return;
@@ -78,7 +85,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
       <div className="max-w-3xl mx-auto">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <Link
-            to="/register"
+            to={resolvedSlug ? `/register/${encodeURIComponent(resolvedSlug)}` : '/register'}
             className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -86,7 +93,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
           </Link>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Link
-              to="/terminos"
+              to={`/terminos${legalQuery}`}
               className={`px-3 py-1.5 rounded-lg border transition-colors ${
                 isTerms
                   ? 'border-amber-500/60 bg-amber-500/10 text-amber-300'
@@ -96,7 +103,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
               Términos
             </Link>
             <Link
-              to="/privacidad"
+              to={`/privacidad${legalQuery}`}
               className={`px-3 py-1.5 rounded-lg border transition-colors ${
                 isPrivacy
                   ? 'border-amber-500/60 bg-amber-500/10 text-amber-300'
@@ -106,7 +113,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
               Privacidad
             </Link>
             <Link
-              to="/exoneracion"
+              to={`/exoneracion${legalQuery}`}
               className={`px-3 py-1.5 rounded-lg border transition-colors ${
                 isWaiver
                   ? 'border-amber-500/60 bg-amber-500/10 text-amber-300'
