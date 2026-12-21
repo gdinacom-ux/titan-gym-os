@@ -743,7 +743,12 @@ const app = express();
           });
         }
       }
-      res.clearCookie(REFRESH_COOKIE, { path: '/' });
+      res.clearCookie(REFRESH_COOKIE, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isProd,
+        path: '/',
+      });
       return res.json({ success: true, ok: true, message: 'Sesión cerrada correctamente.' });
     }),
   );
@@ -1082,7 +1087,14 @@ const app = express();
           .min(2, 'El identificador URL (slug) debe tener al menos 2 caracteres.')
           .max(48)
           .regex(/^[a-z0-9-]+$/, 'El identificador (slug) solo permite letras minúsculas, números y guiones.'),
-        logoUrl: z.string().max(500).optional(),
+        logoUrl: z
+          .string()
+          .max(500)
+          .refine(
+            (val) => !val || new RegExp('^https://', 'i').test(val) || new RegExp('^/(?!/)').test(val),
+            'URL de logo inv\u00e1lida.'
+          )
+          .optional(),
         primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color primario inválido.'),
         accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color acento inválido.'),
         typography: z.enum(['Barlow Condensed', 'Oswald', 'Outfit', 'Plus Jakarta Sans']),
