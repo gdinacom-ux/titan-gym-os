@@ -166,16 +166,16 @@ export const GymAdminDashboard: React.FC = () => {
     tenant?.config.waiverTitle || 'Acta de Exoneración de Responsabilidad y Riesgo Físico',
   );
   const DEFAULT_TERMS_TEMPLATE = [
-    '1. Naturaleza del servicio (SaaS): Titan Gym OS provee la plataforma tecnol?gica para la gesti?n de gimnasios, boxes o centros de acondicionamiento funcional, programas, asistencia y avisos. Cada sede opera de forma independiente en cuotas, congelamientos, reembolsos, horarios y atenci?n presencial.',
-    '2. Cuenta, acceso y membres?as: El atleta es responsable de la veracidad de sus datos y de la custodia de su contrase?a. La activaci?n, pausa o suspensi?n de la cuenta depende de la vigencia del plan y de las pol?ticas internas del centro.',
-    '3. Normas de uso y convivencia: Se exige respeto al personal y a los dem?s usuarios, uso correcto de m?quinas, pesas, barras y estructuras, y prohibici?n de accesos no autorizados o actividades comerciales sin autorizaci?n previa.',
-    '4. Cambios y soporte: Ajustes de horarios, entrenadores o condiciones se notifican por los canales oficiales. Las solicitudes de facturaci?n o asistencia presencial se atienden ante la administraci?n.',
+    '1. Naturaleza del servicio (SaaS): Titan Gym OS provee la plataforma tecnol\u00f3gica para la gesti\u00f3n de gimnasios, boxes o centros de acondicionamiento funcional, programas, asistencia y avisos. Cada sede opera de forma independiente en cuotas, congelamientos, reembolsos, horarios y atenci\u00f3n presencial.',
+    '2. Cuenta, acceso y membres\u00edas: El atleta es responsable de la veracidad de sus datos y de la custodia de su contrase\u00f1a. La activaci\u00f3n, pausa o suspensi\u00f3n de la cuenta depende de la vigencia del plan y de las pol\u00edticas internas del centro.',
+    '3. Normas de uso y convivencia: Se exige respeto al personal y a los dem\u00e1s usuarios, uso correcto de m\u00e1quinas, pesas, barras y estructuras, y prohibici\u00f3n de accesos no autorizados o actividades comerciales sin autorizaci\u00f3n previa.',
+    '4. Cambios y soporte: Ajustes de horarios, entrenadores o condiciones se notifican por los canales oficiales. Las solicitudes de facturaci\u00f3n o asistencia presencial se atienden ante la administraci\u00f3n.',
   ].join('\n\n');
   const DEFAULT_PRIVACY_TEMPLATE = [
-    '1. Responsable y encargado (LOPDP): El gimnasio o centro deportivo act?a como responsable del tratamiento de los datos de sus atletas; la plataforma tecnol?gica opera como encargado bajo las instrucciones configuradas por la sede.',
-    '2. Categor?as y finalidad: Se tratan datos de identificaci?n, contacto, asistencia, membres?as y m?tricas deportivas para gestionar rutinas, seguimiento de progreso, soporte y avisos operativos (incluidas notificaciones si el usuario las habilita).',
-    '3. Base legal, conservaci?n y seguridad: El tratamiento se sustenta en la relaci?n de servicio, el consentimiento cuando aplique y obligaciones legales. Se aplican controles de acceso y cifrado en tr?nsito, conservando los datos mientras la cuenta est? activa o por los plazos exigidos por ley.',
-    '4. Derechos del titular (ARCO+): El atleta puede solicitar acceso, rectificaci?n, actualizaci?n, eliminaci?n, oposici?n o portabilidad de sus datos contactando a la administraci?n del centro.',
+    '1. Responsable y encargado (LOPDP): El gimnasio o centro deportivo act\u00faa como responsable del tratamiento de los datos de sus atletas; la plataforma tecnol\u00f3gica opera como encargado bajo las instrucciones configuradas por la sede.',
+    '2. Categor\u00edas y finalidad: Se tratan datos de identificaci\u00f3n, contacto, asistencia, membres\u00edas y m\u00e9tricas deportivas para gestionar rutinas, seguimiento de progreso, soporte y avisos operativos (incluidas notificaciones si el usuario las habilita).',
+    '3. Base legal, conservaci\u00f3n y seguridad: El tratamiento se sustenta en la relaci\u00f3n de servicio, el consentimiento cuando aplique y obligaciones legales. Se aplican controles de acceso y cifrado en tr\u00e1nsito, conservando los datos mientras la cuenta est\u00e9 activa o por los plazos exigidos por ley.',
+    '4. Derechos del titular (ARCO+): El atleta puede solicitar acceso, rectificaci\u00f3n, actualizaci\u00f3n, eliminaci\u00f3n, oposici\u00f3n o portabilidad de sus datos contactando a la administraci\u00f3n del centro.',
   ].join('\n\n');
   const [showWaiverPrintModal, setShowWaiverPrintModal] = useState(false);
   const DEFAULT_WAIVER_TEMPLATE = [
