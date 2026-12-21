@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Shield, FileText, AlertTriangle } from 'lucide-react';
 import { useTitanStore } from '../store/useTitanStore';
@@ -9,8 +9,54 @@ interface LegalPageProps {
 
 export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
   const tenant = useTitanStore((s) => s.tenant);
-  const cfg = tenant?.config;
-  const brandName = tenant?.brandName || 'Titan Gym OS';
+  const [fetchedTenant, setFetchedTenant] = useState<typeof tenant>(null);
+  const activeTenant = tenant || fetchedTenant;
+  const cfg = activeTenant?.config;
+  const brandName = activeTenant?.brandName || 'Titan Gym OS';
+
+  useEffect(() => {
+    if (tenant?.config) return;
+    const params = new URLSearchParams(window.location.search);
+    const slugFromQuery = (params.get('tenant') || params.get('slug') || '').trim().toLowerCase();
+    const slugFromStorage = (
+      localStorage.getItem('titan_last_tenant_slug') ||
+      localStorage.getItem('tenantSlug') ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    const slug = slugFromQuery || slugFromStorage;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        if (slug) {
+          const res = await fetch(`/api/public/tenant/${encodeURIComponent(slug)}`);
+          if (res.ok) {
+            const data = await res.json();
+            const resolved = data?.tenant || data?.data || null;
+            if (!cancelled && resolved) {
+              setFetchedTenant(resolved);
+              return;
+            }
+          }
+        }
+        const listRes = await fetch('/api/public/tenants');
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          const list = Array.isArray(listData?.tenants) ? listData.tenants : [];
+          const match = slug ? list.find((t: { slug?: string }) => t.slug === slug) : list[0];
+          if (!cancelled && match) setFetchedTenant(match);
+        }
+      } catch {
+        // Silencioso: conserva el fallback por defecto
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant?.config]);
 
   const isTerms = mode === 'terms';
   const isPrivacy = mode === 'privacy';
