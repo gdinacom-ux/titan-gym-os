@@ -22,6 +22,8 @@ export const SuperAdminDashboard: React.FC = () => {
 
   // Tenant edit / delete state
   const [editingTenant, setEditingTenant] = useState<SuperAdminMetrics['tenants'][number] | null>(null);
+  const [savingTenantId, setSavingTenantId] = useState<string | null>(null);
+  const [trialHistory, setTrialHistory] = useState<Record<string, string | null>>({});
   const [tenantBrand, setTenantBrand] = useState('');
   const [tenantDomain, setTenantDomain] = useState('');
   const [tenantMaxAth, setTenantMaxAth] = useState(200);
@@ -473,13 +475,49 @@ export const SuperAdminDashboard: React.FC = () => {
                               <button
                                 key={days}
                                 type="button"
-                                onClick={() => void handleUpdateTenant(t.id, { extendTrialDays: days })}
-                                className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/20"
-                                title={`Extender prueba +${days} días`}
+                                disabled={savingTenantId === t.id}
+                                onClick={async () => {
+                                  setSavingTenantId(t.id);
+                                  setTrialHistory((prev) => ({
+                                    ...prev,
+                                    [t.id]: t.trialEndsAt ?? null,
+                                  }));
+                                  try {
+                                    await handleUpdateTenant(t.id, { extendTrialDays: days });
+                                  } finally {
+                                    setSavingTenantId(null);
+                                  }
+                                }}
+                                className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-40"
+                                title={`Extender prueba +${days} d?as`}
                               >
                                 +{days}d
                               </button>
                             ))}
+                            {Object.prototype.hasOwnProperty.call(trialHistory, t.id) && (
+                              <button
+                                type="button"
+                                disabled={savingTenantId === t.id}
+                                onClick={async () => {
+                                  const previousDate = trialHistory[t.id] ?? null;
+                                  setSavingTenantId(t.id);
+                                  try {
+                                    await handleUpdateTenant(t.id, { trialEndsAt: previousDate });
+                                    setTrialHistory((prev) => {
+                                      const next = { ...prev };
+                                      delete next[t.id];
+                                      return next;
+                                    });
+                                  } finally {
+                                    setSavingTenantId(null);
+                                  }
+                                }}
+                                className="rounded-md border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/15 disabled:opacity-40"
+                                title="Volver a la fecha de vencimiento anterior"
+                              >
+                                Deshacer
+                              </button>
+                            )}
                           </div>
                           {t.trialEndsAt && t.status === 'trial' && (
                             <div className="mt-1 text-[10px] text-white/50">
