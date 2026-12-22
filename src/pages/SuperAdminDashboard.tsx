@@ -57,7 +57,7 @@ export const SuperAdminDashboard: React.FC = () => {
 
   const handleUpdateTenant = async (
     id: string,
-    patch: { status?: TenantStatus; plan?: PlanTier; brandName?: string; customDomain?: string; maxAthletes?: number },
+    patch: { status?: TenantStatus; plan?: PlanTier; brandName?: string; customDomain?: string; maxAthletes?: number; trialEndsAt?: string | null; extendTrialDays?: number },
   ) => {
     setError('');
     try {
@@ -468,6 +468,24 @@ export const SuperAdminDashboard: React.FC = () => {
                             <option value="active">Activo</option>
                             <option value="suspended">Suspendido</option>
                           </select>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            {[7, 14, 30].map((days) => (
+                              <button
+                                key={days}
+                                type="button"
+                                onClick={() => void handleUpdateTenant(t.id, { extendTrialDays: days })}
+                                className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/20"
+                                title={`Extender prueba +${days} días`}
+                              >
+                                +{days}d
+                              </button>
+                            ))}
+                          </div>
+                          {t.trialEndsAt && t.status === 'trial' && (
+                            <div className="mt-1 text-[10px] text-white/50">
+                              Vence: {new Date(t.trialEndsAt).toLocaleDateString('es-ES')}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">

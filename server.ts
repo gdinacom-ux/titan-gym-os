@@ -1541,6 +1541,8 @@ const app = express();
         brandName: z.string().trim().min(2).max(120).optional(),
         customDomain: z.string().max(120).optional(),
         maxAthletes: z.number().int().min(10).max(10000).optional(),
+        trialEndsAt: z.string().nullable().optional(),
+        extendTrialDays: z.number().int().min(1).max(365).optional(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
@@ -1563,6 +1565,20 @@ const app = express();
         where: { id: existingRow.id },
         data: {
           ...(parsed.data.status ? { status: parsed.data.status } : {}),
+          ...(parsed.data.extendTrialDays
+            ? {
+                trialEndsAt: new Date(
+                  Math.max(
+                    Date.now(),
+                    existingRow.trialEndsAt ? new Date(existingRow.trialEndsAt).getTime() : Date.now(),
+                  ) +
+                    parsed.data.extendTrialDays * 86400000,
+                ),
+                status: 'trial',
+              }
+            : parsed.data.trialEndsAt !== undefined
+              ? { trialEndsAt: parsed.data.trialEndsAt ? new Date(parsed.data.trialEndsAt) : null }
+              : {}),
           ...(parsed.data.plan ? { plan: parsed.data.plan } : {}),
           ...(parsed.data.brandName ? { brandName: parsed.data.brandName } : {}),
           ...(parsed.data.customDomain !== undefined ? { customDomain: parsed.data.customDomain } : {}),
