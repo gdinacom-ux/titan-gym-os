@@ -66,6 +66,8 @@ export const GymAdminDashboard: React.FC = () => {
   const tenant = useTitanStore((s) => s.tenant);
   const setTenant = useTitanStore((s) => s.setTenant);
   const apiFetch = useTitanStore((s) => s.apiFetch);
+  const tenantNotice = useTitanStore((s) => s.tenantNotice);
+  const clearTenantNotice = useTitanStore((s) => s.clearTenantNotice);
   const startImpersonation = useTitanStore((s) => s.startImpersonation);
 
   const isStaff = user?.role === 'staff';
@@ -612,12 +614,43 @@ export const GymAdminDashboard: React.FC = () => {
   };
 
   const handleExportCsv = async () => {
+    setError('');
     const token = useTitanStore.getState().accessToken;
     const res = await fetch('/api/reports/export/csv', {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       credentials: 'include',
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      const errBody = contentType.includes('application/json') ? await res.json() : { error: res.statusText };
+      const parsedErr = errBody as {
+        message?: string;
+        error?: string;
+        code?: string;
+        trialEndsAt?: string | null;
+        maxAthletes?: number;
+        currentAthletes?: number;
+      };
+      const message = parsedErr.message || parsedErr.error || 'No se pudo exportar el reporte CSV.';
+      if (
+        parsedErr.code === 'TRIAL_EXPIRED' ||
+        parsedErr.code === 'TENANT_SUSPENDED' ||
+        parsedErr.code === 'PLAN_LIMIT_REACHED'
+      ) {
+        useTitanStore.setState({
+          tenantNotice: {
+            code: parsedErr.code,
+            message,
+            trialEndsAt: parsedErr.trialEndsAt ?? null,
+            maxAthletes: parsedErr.maxAthletes,
+            currentAthletes: parsedErr.currentAthletes,
+          },
+        });
+      } else {
+        setError(message);
+      }
+      return;
+    }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -721,6 +754,23 @@ export const GymAdminDashboard: React.FC = () => {
             <div className="fixed top-4 right-4 z-[100] max-w-sm rounded-xl border border-emerald-500/50 bg-zinc-950/95 px-4 py-3 text-xs font-medium text-emerald-200 shadow-2xl backdrop-blur-md flex items-center justify-between gap-3">
               <span>{notice}</span>
               <button type="button" onClick={() => setNotice('')} className="text-emerald-300 underline shrink-0">Cerrar</button>
+            </div>
+          )}
+          {tenantNotice && (
+            <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex items-center justify-between gap-3">
+              <span>
+                <strong>
+                  {tenantNotice.code === 'TENANT_SUSPENDED'
+                    ? 'Cuenta suspendida: '
+                    : tenantNotice.code === 'TRIAL_EXPIRED'
+                      ? 'Prueba finalizada: '
+                      : 'L?mite del plan: '}
+                </strong>
+                {tenantNotice.message}
+              </span>
+              <button type="button" onClick={clearTenantNotice} className="text-amber-300 underline shrink-0">
+                Cerrar
+              </button>
             </div>
           )}
           {error && (
