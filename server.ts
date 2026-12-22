@@ -2268,7 +2268,6 @@ const app = express();
 
   app.get(
     '/api/push/vapid-public-key',
-    requireAuth,
     asyncHandler(async (_req: AuthedRequest, res) => {
       res.json({ publicKey: vapidPublicKey, enabled: pushConfigured });
     }),
