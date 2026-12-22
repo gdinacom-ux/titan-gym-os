@@ -172,6 +172,68 @@ function requireRoles(...roles: (Role | string)[]) {
   };
 }
 
+const requireActiveTenant = asyncHandler(
+  async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (!req.currentUser) {
+      return sendError(res, 401, 'No autenticado.');
+    }
+    if (req.currentUser.role === 'super_admin') {
+      return next();
+    }
+    const tenantId = req.currentUser.tenantId;
+    if (!tenantId) {
+      return next();
+    }
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, status: true, trialEndsAt: true },
+    });
+    if (!tenant) {
+      return sendError(res, 404, 'Gimnasio no encontrado.');
+    }
+    if (tenant.status === 'suspended') {
+      return res.status(403).json({
+        success: false,
+        code: 'TENANT_SUSPENDED',
+        message: 'La cuenta del gimnasio est? suspendida. Contacta a soporte.',
+      });
+    }
+    if (
+      tenant.status === 'trial' &&
+      tenant.trialEndsAt &&
+      tenant.trialEndsAt.getTime() <= Date.now()
+    ) {
+      return res.status(402).json({
+        success: false,
+        code: 'TRIAL_EXPIRED',
+        trialEndsAt: tenant.trialEndsAt,
+        message: 'Tu periodo de prueba de 14 días ha vencido. Activa un plan para continuar.',
+      });
+    }
+    return next();
+  },
+);
+
+async function checkAthleteLimit(tenantId: string): Promise<{
+  allowed: boolean;
+  current: number;
+  max: number;
+}> {
+  const [tenant, current] = await Promise.all([
+    prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { config: true },
+    }),
+    prisma.user.count({
+      where: { tenantId, role: 'athlete' },
+    }),
+  ]);
+  const config = (tenant?.config ?? {}) as Record<string, unknown>;
+  const rawMax = Number(config.maxAthletes);
+  const max = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 200;
+  return { allowed: current < max, current, max };
+}
+
 function computeAutoDeloadAlert(logs: WorkoutLog[], athleteId: string, tenant: Tenant | undefined | null): boolean {
   if (!tenant?.config.autoDeloadRpe) return false;
   const completed = logs
@@ -1035,6 +1097,35 @@ const app = express();
       const salt = generatePasswordSalt();
       const passwordHash = hashPassword(parsed.data.password, salt);
 
+      if (tenant.status === 'suspended') {
+        return res.status(403).json({
+          success: false,
+          code: 'TENANT_SUSPENDED',
+          message: 'Este gimnasio no acepta registros en este momento.',
+        });
+      }
+      if (
+        tenant.status === 'trial' &&
+        tenant.trialEndsAt &&
+        tenant.trialEndsAt.getTime() <= Date.now()
+      ) {
+        return res.status(402).json({
+          success: false,
+          code: 'TRIAL_EXPIRED',
+          message: 'El periodo de prueba de este gimnasio ha vencido.',
+        });
+      }
+      const athleteLimit = await checkAthleteLimit(tenant.id);
+      if (!athleteLimit.allowed) {
+        return res.status(409).json({
+          success: false,
+          code: 'PLAN_LIMIT_REACHED',
+          maxAthletes: athleteLimit.max,
+          currentAthletes: athleteLimit.current,
+          message: `Este gimnasio alcanz? el l?mite de ${athleteLimit.max} atletas de su plan actual.`,
+        });
+      }
+
       const createdAthlete = await prisma.user.create({
         data: {
           id: userId,
@@ -1647,6 +1738,7 @@ const app = express();
     '/api/membership-plans',
     requireAuth,
     requireRoles('gym_admin'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
         name: z.string().trim().min(2, 'El nombre del plan debe tener mínimo 2 caracteres.').max(100),
@@ -1698,6 +1790,7 @@ const app = express();
     '/api/membership-plans/:id',
     requireAuth,
     requireRoles('gym_admin'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
         name: z.string().trim().min(2).max(100).optional(),
@@ -1741,6 +1834,7 @@ const app = express();
     '/api/membership-plans/:id',
     requireAuth,
     requireRoles('gym_admin'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const existing = await prisma.membershipPlan.findFirst({
         where: { id: req.params.id, tenantId: req.auth!.tenantId },
@@ -1867,6 +1961,7 @@ const app = express();
     '/api/users',
     requireAuth,
     requireRoles('gym_admin', 'staff'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
         name: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres.').max(100).regex(personNameRegex, 'El nombre solo puede contener letras y espacios.'),
@@ -1931,6 +2026,19 @@ const app = express();
         parsed.data.role !== 'athlete'
           ? { specialty: parsed.data.role === 'trainer' ? 'Entrenamiento Funcional & Fuerza' : 'Gestión Operativa', bio: '', certifications: [], ...(validEndDate ? { endDate: validEndDate.toISOString().slice(0, 10) } : {}) }
           : undefined;
+
+      if (parsed.data.role === 'athlete' && tenantId) {
+        const athleteLimit = await checkAthleteLimit(tenantId);
+        if (!athleteLimit.allowed) {
+          return res.status(409).json({
+            success: false,
+            code: 'PLAN_LIMIT_REACHED',
+            maxAthletes: athleteLimit.max,
+            currentAthletes: athleteLimit.current,
+            message: `Alcanzaste el l?mite de ${athleteLimit.max} atletas de tu plan actual.`,
+          });
+        }
+      }
 
       const createdRow = await prisma.user.create({
         data: {
@@ -2401,6 +2509,7 @@ const app = express();
     '/api/payments',
     requireAuth,
     requireRoles('gym_admin', 'staff'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
         userId: z.string().min(1),
@@ -2558,6 +2667,7 @@ const app = express();
     '/api/check-ins',
     requireAuth,
     requireRoles('gym_admin', 'staff', 'trainer'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const schema = z.object({
         userId: z.string().min(1),
@@ -3171,6 +3281,7 @@ const app = express();
     '/api/programs',
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const parsed = createProgramSchema.safeParse(req.body);
       if (!parsed.success) return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos de programa inválidos.');
@@ -3297,6 +3408,7 @@ const app = express();
     '/api/programs/:id/clone',
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const tenantId = req.auth!.tenantId;
       const existing = await prisma.program.findFirst({
@@ -3360,6 +3472,7 @@ const app = express();
     '/api/programs/:id',
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const existing = await prisma.program.findFirst({
         where: { id: req.params.id, tenantId: req.auth!.tenantId },
@@ -3400,6 +3513,7 @@ const app = express();
     '/api/programs/:id/clone-week',
     requireAuth,
     requireRoles('gym_admin', 'trainer'),
+    requireActiveTenant,
     asyncHandler(async (req: AuthedRequest, res) => {
       const tenantId = req.auth!.tenantId;
       const existing = await prisma.program.findFirst({
