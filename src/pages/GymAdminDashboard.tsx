@@ -130,6 +130,17 @@ export const GymAdminDashboard: React.FC = () => {
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [mPlanName, setMPlanName] = useState('');
   const [mPlanPrice, setMPlanPrice] = useState(99);
+  const isTrialStatus = tenant?.status === 'trial';
+  const isSuspendedStatus = tenant?.status === 'suspended';
+  const trialEndsAtMs = tenant?.trialEndsAt ? new Date(tenant.trialEndsAt).getTime() : null;
+  const trialDaysLeft =
+    trialEndsAtMs !== null
+      ? Math.max(0, Math.ceil((trialEndsAtMs - Date.now()) / 86400000))
+      : null;
+  const isTrialExpired = Boolean(
+    isTrialStatus && trialEndsAtMs !== null && trialEndsAtMs <= Date.now(),
+  );
+
   const [mPlanCurrency, setMPlanCurrency] = useState<'USD' | 'EUR' | 'COP' | 'MXN'>(tenant?.currency || 'USD');
   const [mPlanCycle, setMPlanCycle] = useState<'mensual' | 'trimestral' | 'semestral' | 'anual' | 'paquete'>('mensual');
   const [mPlanDurationDays, setMPlanDurationDays] = useState(30);
@@ -651,6 +662,29 @@ export const GymAdminDashboard: React.FC = () => {
               className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 min-h-[40px] text-xs font-medium text-zinc-200 hover:bg-white/10"
             >
               <Download className="w-3.5 h-3.5" />
+      {(isSuspendedStatus || isTrialExpired || (isTrialStatus && trialDaysLeft !== null)) && (
+        <div className="px-4 md:px-6 pt-3">
+          {isSuspendedStatus ? (
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Cuenta suspendida:</strong> las operaciones de edición están deshabilitadas. Contacta a soporte para reactivar tu gimnasio.
+              </span>
+            </div>
+          ) : isTrialExpired ? (
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Periodo de prueba finalizado:</strong> tus 14 días gratis han vencido. Activa un plan para volver a crear o editar planes, programas y atletas.
+              </span>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Prueba gratuita activa:</strong> te {trialDaysLeft === 1 ? 'queda 1 día' : `quedan ${trialDaysLeft} días`} de prueba ({tenant?.plan.toUpperCase()}).
+              </span>
+            </div>
+          )}
+        </div>
+      )}
               <span>Exportar CSV</span>
             </button>
           ) : undefined
