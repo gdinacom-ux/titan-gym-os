@@ -97,6 +97,41 @@ interface EnqueueOfflineActionInput {
   id?: string;
 }
 
+export interface TenantNotice {
+  code: 'TRIAL_EXPIRED' | 'TENANT_SUSPENDED' | 'PLAN_LIMIT_REACHED';
+  message: string;
+  trialEndsAt?: string | null;
+  maxAthletes?: number;
+  currentAthletes?: number;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  trialEndsAt?: string | null;
+  maxAthletes?: number;
+  currentAthletes?: number;
+
+  constructor(
+    message: string,
+    status: number,
+    meta?: {
+      code?: string;
+      trialEndsAt?: string | null;
+      maxAthletes?: number;
+      currentAthletes?: number;
+    },
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = meta?.code;
+    this.trialEndsAt = meta?.trialEndsAt;
+    this.maxAthletes = meta?.maxAthletes;
+    this.currentAthletes = meta?.currentAthletes;
+  }
+}
+
 interface TitanState {
   accessToken: string | null;
   user: User | null;
@@ -106,6 +141,8 @@ interface TitanState {
   adminBackupUser: User | null;
   publicTenants: PublicTenantSummary[];
   loadingSession: boolean;
+  tenantNotice: TenantNotice | null;
+  clearTenantNotice: () => void;
   socket: Socket | null;
   pendingOfflineLogs: OfflineWorkoutPayload[];
   pendingSyncQueue: PendingSyncItem[];
@@ -147,6 +184,8 @@ export const useTitanStore = create<TitanState>((set, get) => ({
   adminBackupUser: null,
   publicTenants: [],
   loadingSession: true,
+  tenantNotice: null,
+  clearTenantNotice: () => set({ tenantNotice: null }),
   socket: null,
   pendingOfflineLogs: [],
   pendingSyncQueue: [],
@@ -297,21 +336,51 @@ export const useTitanStore = create<TitanState>((set, get) => ({
           socket: null,
           loadingSession: false,
         });
-        throw new Error('Tu sesión ha expirado. Inicia sesión nuevamente.');
+        throw new ApiError('Tu sesi?n ha expirado. Inicia sesi?n nuevamente.', 401, {
+          code: 'SESSION_EXPIRED',
+        });
       }
     }
 
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok) {
       const errBody = contentType.includes('application/json') ? await res.json() : { error: res.statusText };
-      const parsedErr = errBody as { message?: string; error?: string };
-      throw new Error(parsedErr.message || parsedErr.error || 'Error en la solicitud');
+      const parsedErr = errBody as {
+        message?: string;
+        error?: string;
+        code?: string;
+        trialEndsAt?: string | null;
+        maxAthletes?: number;
+        currentAthletes?: number;
+      };
+      const message = parsedErr.message || parsedErr.error || 'Error en la solicitud';
+      if (
+        parsedErr.code === 'TRIAL_EXPIRED' ||
+        parsedErr.code === 'TENANT_SUSPENDED' ||
+        parsedErr.code === 'PLAN_LIMIT_REACHED'
+      ) {
+        set({
+          tenantNotice: {
+            code: parsedErr.code,
+            message,
+            trialEndsAt: parsedErr.trialEndsAt ?? null,
+            maxAthletes: parsedErr.maxAthletes,
+            currentAthletes: parsedErr.currentAthletes,
+          },
+        });
+      }
+      throw new ApiError(message, res.status, {
+        code: parsedErr.code,
+        trialEndsAt: parsedErr.trialEndsAt,
+        maxAthletes: parsedErr.maxAthletes,
+        currentAthletes: parsedErr.currentAthletes,
+      });
     }
     if (contentType.includes('application/json')) {
       return (await res.json()) as T;
     }
     if (url.startsWith('/api/') && contentType.includes('text/html')) {
-      throw new Error('El servidor devolvió una respuesta HTML inesperada en lugar de JSON.');
+      throw new ApiError('El servidor devolvi? una respuesta HTML inesperada en lugar de JSON.', res.status);
     }
     return (await res.text()) as unknown as T;
   },
