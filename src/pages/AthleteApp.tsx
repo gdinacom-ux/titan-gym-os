@@ -127,6 +127,35 @@ export const AthleteApp: React.FC = () => {
   const [confirmDeleteMeasurementId, setConfirmDeleteMeasurementId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('titan_last_push_notice');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { title?: string; body?: string };
+        if (parsed?.body) {
+          setStatusNotice(parsed.title ? `${parsed.title}: ${parsed.body}` : parsed.body);
+        }
+      }
+    } catch {
+      // ignorar errores de lectura de localStorage
+    }
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (data && data.type === 'PUSH_NOTIFICATION') {
+        const msg = data.title ? `${data.title}: ${data.body || ''}` : (data.body || 'Nueva notificación push.');
+        setStatusNotice(msg.trim());
+        try {
+          localStorage.setItem('titan_last_push_notice', JSON.stringify({ title: data.title, body: data.body, receivedAt: data.receivedAt }));
+        } catch {
+          // ignorar errores de escritura
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
   // Profile maintenance state
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileName, setProfileName] = useState('');
