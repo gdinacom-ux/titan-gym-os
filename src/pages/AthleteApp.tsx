@@ -567,11 +567,33 @@ export const AthleteApp: React.FC = () => {
       return;
     }
     const perm = await Notification.requestPermission();
-    setStatusNotice(
-      perm === 'granted'
-        ? 'Notificaciones push habilitadas para recordatorios de entrenamiento.'
-        : 'Permiso de notificaciones denegado en el navegador.',
-    );
+    if (perm !== 'granted') {
+      setStatusNotice('Permiso de notificaciones denegado en el navegador.');
+      return;
+    }
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        setStatusNotice('Tu navegador no soporta notificaciones push en segundo plano.');
+        return;
+      }
+      const { publicKey } = await apiFetch<{ publicKey: string }>('/api/push/vapid-public-key');
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
+        const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const applicationServerKey = Uint8Array.from([...rawData].map((ch) => ch.charCodeAt(0)));
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      }
+      await apiFetch('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify(sub.toJSON()),
+      });
+      setStatusNotice('Notificaciones push habilitadas y dispositivo registrado.');
+    } catch (err: any) {
+      setStatusNotice(err?.message || 'No se pudo registrar el dispositivo para notificaciones push.');
+    }
   };
 
   const handleGdprExport = async () => {
