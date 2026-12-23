@@ -628,7 +628,9 @@ export const AthleteApp: React.FC = () => {
         setStatusNotice('Tu navegador no soporta notificaciones push en segundo plano.');
         return;
       }
-      const { publicKey } = await apiFetch<{ publicKey: string }>('/api/push/vapid-public-key');
+      const vapidRes = await fetch('/api/push/vapid-public-key');
+      if (!vapidRes.ok) throw new Error('No se pudo obtener la llave pública VAPID.');
+      const { publicKey } = (await vapidRes.json()) as { publicKey: string };
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {

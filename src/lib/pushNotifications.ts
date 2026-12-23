@@ -30,7 +30,9 @@ export async function subscribeDeviceToPush(
     throw new Error('Permiso de notificaciones denegado en el navegador.');
   }
 
-  const { publicKey } = await apiFetch<{ publicKey: string }>('/api/push/vapid-public-key');
+  const vapidRes = await fetch('/api/push/vapid-public-key');
+  if (!vapidRes.ok) throw new Error('No se pudo obtener la llave pública VAPID del servidor.');
+  const { publicKey } = (await vapidRes.json()) as { publicKey: string };
   if (!publicKey) {
     throw new Error('El servidor no tiene configurada la llave pública VAPID.');
   }
