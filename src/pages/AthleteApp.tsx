@@ -126,35 +126,56 @@ export const AthleteApp: React.FC = () => {
   const [editingMeasurementId, setEditingMeasurementId] = useState<string | null>(null);
   const [confirmDeleteMeasurementId, setConfirmDeleteMeasurementId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
+  const [pushHistory, setPushHistory] = useState<Array<{ id: string; title: string; body: string; receivedAt: string; read: boolean }>>([]);
+  const [showPushHistory, setShowPushHistory] = useState(false);
 
   useEffect(() => {
+    const userKey = `titan_push_history_${user?.id || 'guest'}`;
     try {
-      const saved = localStorage.getItem('titan_last_push_notice');
-      if (saved) {
-        const parsed = JSON.parse(saved) as { title?: string; body?: string };
-        if (parsed?.body) {
-          setStatusNotice(parsed.title ? `${parsed.title}: ${parsed.body}` : parsed.body);
+      const rawHistory = localStorage.getItem(userKey);
+      if (rawHistory) {
+        const parsedHistory = JSON.parse(rawHistory);
+        if (Array.isArray(parsedHistory)) {
+          setPushHistory(parsedHistory.slice(0, 10));
+        }
+      } else {
+        const legacy = localStorage.getItem('titan_last_push_notice');
+        if (legacy) {
+          const p = JSON.parse(legacy) as { title?: string; body?: string; receivedAt?: string };
+          if (p?.body) {
+            const item = {
+              id: `push-${Date.now()}`,
+              title: p.title || 'TITAN GYM OS',
+              body: p.body,
+              receivedAt: p.receivedAt || new Date().toISOString(),
+              read: false,
+            };
+            setPushHistory([item]);
+            localStorage.setItem(userKey, JSON.stringify([item]));
+            setStatusNotice(`${item.title}: ${item.body}`);
+          }
         }
       }
-    } catch {
-      // ignorar errores de lectura de localStorage
-    }
+    } catch {}
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (event: MessageEvent) => {
       const data = event.data;
       if (data && data.type === 'PUSH_NOTIFICATION') {
-        const msg = data.title ? `${data.title}: ${data.body || ''}` : (data.body || 'Nueva notificación push.');
-        setStatusNotice(msg.trim());
-        try {
-          localStorage.setItem('titan_last_push_notice', JSON.stringify({ title: data.title, body: data.body, receivedAt: data.receivedAt }));
-        } catch {
-          // ignorar errores de escritura
-        }
+        const title = String(data.title || 'TITAN GYM OS');
+        const body = String(data.body || 'Nueva notificación push.');
+        const receivedAt = String(data.receivedAt || new Date().toISOString());
+        const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title, body, receivedAt, read: false };
+        setStatusNotice(`${title}: ${body}`.trim());
+        setPushHistory((prev) => {
+          const next = [item, ...prev].slice(0, 10);
+          try { localStorage.setItem(userKey, JSON.stringify(next)); } catch {}
+          return next;
+        });
       }
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
-  }, []);
+  }, [user?.id]);
 
   // Profile maintenance state
   const [editingProfile, setEditingProfile] = useState(false);
@@ -725,6 +746,59 @@ export const AthleteApp: React.FC = () => {
             <button type="button" onClick={() => setStatusNotice('')} className="text-amber-300 underline">
               Cerrar
             </button>
+          </div>
+        )}
+        {pushHistory.length > 0 && (
+          <div className="rounded-xl border border-slate-700/70 bg-slate-900/70 px-4 py-2.5 text-xs text-slate-200">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !showPushHistory;
+                  setShowPushHistory(nextOpen);
+                  if (nextOpen) {
+                    const userKey = `titan_push_history_${user?.id || 'guest'}`;
+                    setPushHistory((prev) => {
+                      const updated = prev.map((n) => ({ ...n, read: true }));
+                      try { localStorage.setItem(userKey, JSON.stringify(updated)); } catch {}
+                      return updated;
+                    });
+                  }
+                }}
+                className="flex items-center gap-2 font-medium text-amber-300 hover:underline"
+              >
+                <span>Historial de avisos ({pushHistory.length})</span>
+                {pushHistory.some((n) => !n.read) && (
+                  <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    {pushHistory.filter((n) => !n.read).length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const userKey = `titan_push_history_${user?.id || 'guest'}`;
+                  setPushHistory([]);
+                  try { localStorage.removeItem(userKey); localStorage.removeItem('titan_last_push_notice'); } catch {}
+                }}
+                className="text-[11px] text-slate-400 hover:text-slate-200 underline"
+              >
+                Limpiar
+              </button>
+            </div>
+            {showPushHistory && (
+              <ul className="mt-2 space-y-1.5 border-t border-slate-800 pt-2">
+                {pushHistory.map((n) => (
+                  <li key={n.id} className="rounded-lg bg-slate-950/60 px-3 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-100">{n.title}</span>
+                      <span className="text-[10px] text-slate-400">{new Date(n.receivedAt).toLocaleTimeString()}</span>
+                    </div>
+                    <p className="text-slate-300">{n.body}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
