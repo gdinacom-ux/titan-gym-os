@@ -1,4 +1,4 @@
-self.addEventListener('push', (event) => {
+﻿self.addEventListener('push', (event) => {
   let payload = {
     title: 'TITAN GYM OS',
     body: 'Tienes una nueva actualización en tu entrenamiento.',
@@ -13,14 +13,28 @@ self.addEventListener('push', (event) => {
       payload.body = event.data.text() || payload.body;
     }
   }
+  const options = {
+    body: payload.body,
+    icon: '/icons/icon-192x192.png',
+    badge: '/icons/icon-192x192.png',
+    tag: payload.tag,
+    data: { url: payload.url || '/athlete' },
+  };
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icons/icon-192x192.png',
-      badge: '/icons/icon-192x192.png',
-      tag: payload.tag,
-      data: { url: payload.url || '/athlete' },
-    })
+    Promise.all([
+      self.registration.showNotification(payload.title, options),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+        for (const client of clientList) {
+          client.postMessage({
+            type: 'PUSH_NOTIFICATION',
+            title: payload.title,
+            body: payload.body,
+            url: payload.url || '/athlete',
+            receivedAt: new Date().toISOString(),
+          });
+        }
+      }),
+    ])
   );
 });
 
