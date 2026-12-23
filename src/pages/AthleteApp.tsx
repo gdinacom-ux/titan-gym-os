@@ -1893,7 +1893,7 @@ export const AthleteApp: React.FC = () => {
           })}
         </div>
       </nav>
-      <GymMusicPlayer />
+      {tab === 'hoy' && <GymMusicPlayer />}
     </div>
   );
 };

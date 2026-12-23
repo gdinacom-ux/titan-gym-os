@@ -1003,7 +1003,6 @@ export const TrainerDashboard: React.FC = () => {
         )}
 
         {tab === 'chat' && <ChatPanel />}
-        <GymMusicPlayer />
       </div>
     </div>
   );
