@@ -128,9 +128,11 @@ export const AthleteApp: React.FC = () => {
   const [statusNotice, setStatusNotice] = useState('');
   const [pushHistory, setPushHistory] = useState<Array<{ id: string; title: string; body: string; receivedAt: string; read: boolean }>>([]);
   const [showPushHistory, setShowPushHistory] = useState(false);
+  const pushHistoryKeyRef = useRef('titan_push_history_guest');
 
   useEffect(() => {
     const userKey = `titan_push_history_${user?.id || 'guest'}`;
+    pushHistoryKeyRef.current = userKey;
     try {
       const rawHistory = localStorage.getItem(userKey);
       if (rawHistory) {
@@ -168,7 +170,7 @@ export const AthleteApp: React.FC = () => {
         setStatusNotice(`${title}: ${body}`.trim());
         setPushHistory((prev) => {
           const next = [item, ...prev].slice(0, 10);
-          try { localStorage.setItem(userKey, JSON.stringify(next)); } catch {}
+          try { localStorage.setItem(pushHistoryKeyRef.current, JSON.stringify(next)); } catch {}
           return next;
         });
       }
