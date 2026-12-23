@@ -2341,6 +2341,51 @@ const app = express();
       res.json({ ok: true });
     }),
   );
+  app.post(
+    '/api/push/send',
+    requireAuth,
+    requireRoles('gym_admin', 'trainer'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      if (!pushConfigured) {
+        return sendError(res, 503, 'Las llaves VAPID no están configuradas en el servidor.');
+      }
+      const schema = z.object({
+        userId: z.string().min(1),
+        title: z.string().min(1).max(100).optional(),
+        body: z.string().min(1).max(300).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos.');
+      }
+
+      const tenantId = req.currentUser!.tenantId;
+      const targetUser = await prisma.user.findFirst({
+        where: { id: parsed.data.userId, tenantId },
+        select: { id: true, name: true, role: true },
+      });
+      if (!targetUser) {
+        return sendError(res, 404, 'Usuario no encontrado en este gimnasio.');
+      }
+
+      const subCount = await prisma.pushSubscription.count({
+        where: { userId: targetUser.id, tenantId },
+      });
+      if (subCount === 0) {
+        return sendError(res, 404, 'Este usuario aún no ha activado notificaciones push en su dispositivo.');
+      }
+
+      await sendPushToUser(targetUser.id, {
+        title: parsed.data.title || 'TITAN GYM OS',
+        body: parsed.data.body || 'Tienes un nuevo aviso de tu gimnasio.',
+        url: targetUser.role === 'athlete' ? '/athlete' : '/admin',
+        tag: 'titan-push-manual',
+      });
+
+      res.json({ ok: true, sentTo: targetUser.name, devices: subCount });
+    }),
+  );
+
   app.put(
     '/api/users/:id/program',
     requireAuth,

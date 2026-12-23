@@ -23,7 +23,7 @@ import {
   Upload,
   Users,
   X,
-} from 'lucide-react';
+, Bell} from 'lucide-react';
 import { AnalyticsOverviewPanel } from '../components/AnalyticsOverviewPanel';
 import { BackupRestoreTab } from '../components/BackupRestoreTab';
 import { ReportsAnalyticsTab } from '../components/ReportsAnalyticsTab';
@@ -1437,6 +1437,41 @@ export const GymAdminDashboard: React.FC = () => {
                                           >
                                             <CreditCard className="w-3.5 h-3.5" />
                                             <span>Cobros</span>
+                                          </button>
+                                        )}
+
+                                        {u.role === 'athlete' && (
+                                          <button
+                                            type="button"
+                                            onClick={async () => {
+                                              const msg = window.prompt(`Mensaje push para ${u.name}:`, '¡Recuerda tu entrenamiento de hoy! Te esperamos en el gym.');
+                                              if (!msg) return;
+                                              try {
+                                                const token = localStorage.getItem('titan_access_token') || '';
+                                                const res = await fetch('/api/push/send', {
+                                                  method: 'POST',
+                                                  headers: {
+                                                    'Content-Type': 'application/json',
+                                                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                                                  },
+                                                  credentials: 'include',
+                                                  body: JSON.stringify({ userId: u.id, title: 'TITAN GYM OS', body: msg }),
+                                                });
+                                                const data = await res.json();
+                                                if (!res.ok) {
+                                                  alert(data?.message || data?.error || 'No se pudo enviar la notificación.');
+                                                } else {
+                                                  alert(`Push enviado a ${data.sentTo} (${data.devices} dispositivo/s).`);
+                                                }
+                                              } catch {
+                                                alert('Error de red al enviar notificación push.');
+                                              }
+                                            }}
+                                            title="Enviar notificación push al dispositivo del atleta"
+                                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                                          >
+                                            <Bell className="w-3.5 h-3.5" />
+                                            <span>Push</span>
                                           </button>
                                         )}
 
