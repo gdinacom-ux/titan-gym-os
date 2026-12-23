@@ -1448,24 +1448,13 @@ export const GymAdminDashboard: React.FC = () => {
                                               const msg = window.prompt(`Mensaje push para ${u.name}:`, '¡Recuerda tu entrenamiento de hoy! Te esperamos en el gym.');
                                               if (!msg) return;
                                               try {
-                                                const token = localStorage.getItem('titan_access_token') || '';
-                                                const res = await fetch('/api/push/send', {
+                                                const data = await apiFetch<{ ok: boolean; sentTo: string; devices: number }>('/api/push/send', {
                                                   method: 'POST',
-                                                  headers: {
-                                                    'Content-Type': 'application/json',
-                                                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                                                  },
-                                                  credentials: 'include',
                                                   body: JSON.stringify({ userId: u.id, title: 'TITAN GYM OS', body: msg }),
                                                 });
-                                                const data = await res.json();
-                                                if (!res.ok) {
-                                                  alert(data?.message || data?.error || 'No se pudo enviar la notificación.');
-                                                } else {
-                                                  alert(`Push enviado a ${data.sentTo} (${data.devices} dispositivo/s).`);
-                                                }
-                                              } catch {
-                                                alert('Error de red al enviar notificación push.');
+                                                alert(`Push enviado a ${data.sentTo} (${data.devices} dispositivo/s).`);
+                                              } catch (err: any) {
+                                                alert(err?.message || 'No se pudo enviar la notificación.');
                                               }
                                             }}
                                             title="Enviar notificación push al dispositivo del atleta"
