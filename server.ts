@@ -1168,6 +1168,13 @@ const app = express();
   // Self-service multi-tenant gym onboarding wizard (14-day trial)
   app.post(
     '/api/auth/onboarding',
+    (req, res, next) => {
+      if (process.env.ALLOW_PUBLIC_ONBOARDING === 'false') {
+        res.status(403).json({ error: 'El registro público de gimnasios está deshabilitado temporalmente.' });
+        return;
+      }
+      next();
+    },
     asyncHandler(async (req, res) => {
       const schema = z.object({
         brandName: z.string().trim().min(2, 'El nombre del gimnasio debe tener al menos 2 caracteres.').max(120),

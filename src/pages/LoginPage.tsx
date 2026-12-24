@@ -102,9 +102,11 @@ export const LoginPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4" />
           <span>Volver a TITAN GYM OS</span>
         </Link>
-        <Link to="/onboarding" className="text-xs font-medium text-amber-400 hover:text-amber-300">
+        {import.meta.env.VITE_ALLOW_PUBLIC_ONBOARDING === 'true' && (
+          <Link to="/onboarding" className="text-xs font-medium text-amber-400 hover:text-amber-300">
           Registrar nuevo gimnasio
         </Link>
+        )}
       </div>
 
       <div className="max-w-lg w-full mx-auto my-8">
