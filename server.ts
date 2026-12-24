@@ -1537,6 +1537,127 @@ const app = express();
     }),
   );
 
+  app.post(
+    '/api/super-admin/tenants',
+    requireAuth,
+    requireRoles('super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const schema = z.object({
+        name: z.string().trim().min(2).max(120),
+        slug: z
+          .string()
+          .trim()
+          .min(2)
+          .max(60)
+          .regex(/^[a-z0-9-]+$/, 'Usa solo minúsculas, números y guiones.')
+          .optional(),
+        brandName: z.string().trim().min(2).max(120).optional(),
+        plan: z.string().trim().min(2).max(40).default('starter'),
+        status: z.enum(['trial', 'active', 'suspended']).default('trial'),
+        trialDays: z.number().int().min(1).max(365).default(14),
+        maxAthletes: z.number().int().min(10).max(10000).default(200),
+        customDomain: z.string().trim().max(120).optional(),
+        adminName: z.string().trim().min(2).max(120),
+        adminEmail: z.string().trim().email().max(160),
+        adminPassword: z.string().min(8).max(128),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return sendError(res, 400, parsed.error.issues[0]?.message || 'Datos inválidos para crear el gimnasio.');
+      }
+
+      const data = parsed.data;
+      const slug = (data.slug || data.name)
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+
+      if (!slug || slug.length < 2) {
+        return sendError(res, 400, 'El slug del gimnasio no es válido.');
+      }
+
+      const adminEmail = data.adminEmail.toLowerCase();
+      const existingTenant = await prisma.tenant.findUnique({ where: { slug } });
+      if (existingTenant) {
+        return sendError(res, 409, 'Ya existe un gimnasio con ese slug.');
+      }
+
+      const existingUser = await prisma.user.findUnique({ where: { email: adminEmail } });
+      if (existingUser) {
+        return sendError(res, 409, 'Ya existe un usuario registrado con ese correo.');
+      }
+
+      const trialEndsAt =
+        data.status === 'trial'
+          ? new Date(Date.now() + data.trialDays * 24 * 60 * 60 * 1000)
+          : null;
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const passwordHash = hashPassword(data.adminPassword, salt);
+
+      const created = await prisma.$transaction(async (tx) => {
+        const tenant = await tx.tenant.create({
+          data: {
+            slug,
+            brandName: data.brandName || data.name,
+            plan: data.plan,
+            status: data.status,
+            trialEndsAt,
+            maxAthletes: data.maxAthletes,
+            customDomain: data.customDomain || null,
+          },
+        });
+
+        const adminUser = await tx.user.create({
+          data: {
+            tenantId: tenant.id,
+            name: data.adminName,
+            email: adminEmail,
+            salt,
+            passwordHash,
+            role: 'gym_admin',
+            mustChangePassword: true,
+          },
+        });
+
+        return { tenant, adminUser };
+      });
+
+      await appendAuditLog({
+        tenantId: 'platform',
+        userId: req.currentUser!.id,
+        userEmail: req.currentUser!.email,
+        action: 'SUPER_ADMIN_TENANT_CREATED',
+        entity: 'tenant',
+        entityId: created.tenant.id,
+        metadata: {
+          slug: created.tenant.slug,
+          adminEmail: created.adminUser.email,
+          status: created.tenant.status,
+        },
+      });
+
+      return res.status(201).json({
+        success: true,
+        tenant: mapPrismaTenant(created.tenant),
+        admin: {
+          id: created.adminUser.id,
+          name: created.adminUser.name,
+          email: created.adminUser.email,
+          role: created.adminUser.role,
+        },
+        urls: {
+          login: '/login',
+          athleteRegister: `/register/${created.tenant.slug}`,
+        },
+      });
+    }),
+  );
+
   app.patch(
     '/api/super-admin/tenants/:id',
     requireAuth,

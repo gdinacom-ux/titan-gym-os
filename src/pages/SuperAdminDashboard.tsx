@@ -346,6 +346,156 @@ export const SuperAdminDashboard: React.FC = () => {
 
         {tab === 'tenants' && metrics && (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-zinc-400">
+                Alta controlada por plataforma: crea el gimnasio, su cuenta <span className="text-zinc-200 font-medium">gym_admin</span> y su periodo de prueba.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowCreateTenant((prev) => !prev)}
+                className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 min-h-[40px] text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition-colors"
+              >
+                {showCreateTenant ? 'Cerrar formulario' : '+ Nuevo Gimnasio'}
+              </button>
+            </div>
+
+            {showCreateTenant && (
+              <form
+                onSubmit={(e) => void handleCreateTenant(e)}
+                className="rounded-2xl border border-amber-500/30 bg-[#12141A] p-5 space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">Registrar nuevo gimnasio</h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateTenant(false)}
+                    className="text-xs text-zinc-400 hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Nombre del gimnasio</span>
+                    <input
+                      required
+                      value={newGymName}
+                      onChange={(e) => setNewGymName(e.target.value)}
+                      placeholder="Ej. Iron House Quito"
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Slug (opcional)</span>
+                    <input
+                      value={newGymSlug}
+                      onChange={(e) => setNewGymSlug(e.target.value.toLowerCase())}
+                      placeholder="iron-house-quito"
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Estado inicial</span>
+                    <select
+                      value={newGymStatus}
+                      onChange={(e) => setNewGymStatus(e.target.value as TenantStatus)}
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    >
+                      <option value="trial">Trial (prueba)</option>
+                      <option value="active">Activo</option>
+                      <option value="suspended">Suspendido</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Plan</span>
+                    <select
+                      value={newGymPlan}
+                      onChange={(e) => setNewGymPlan(e.target.value)}
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    >
+                      {plans.map((pl) => (
+                        <option key={pl.id} value={pl.code}>
+                          {pl.name} (${pl.priceUsd})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Días de prueba</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={newGymTrialDays}
+                      onChange={(e) => setNewGymTrialDays(Number(e.target.value))}
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Máximo de atletas</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={10000}
+                      value={newGymMaxAth}
+                      onChange={(e) => setNewGymMaxAth(Number(e.target.value))}
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Nombre del admin</span>
+                    <input
+                      required
+                      value={newGymAdminName}
+                      onChange={(e) => setNewGymAdminName(e.target.value)}
+                      placeholder="Ej. Carlos Pérez"
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Correo del admin</span>
+                    <input
+                      required
+                      type="email"
+                      value={newGymAdminEmail}
+                      onChange={(e) => setNewGymAdminEmail(e.target.value)}
+                      placeholder="admin@gimnasio.com"
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs text-zinc-300">
+                    <span>Contraseña inicial (mín. 8)</span>
+                    <input
+                      required
+                      type="password"
+                      minLength={8}
+                      value={newGymAdminPassword}
+                      onChange={(e) => setNewGymAdminPassword(e.target.value)}
+                      placeholder="********"
+                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={creatingTenant}
+                    className="rounded-xl bg-amber-500 px-5 min-h-[40px] text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    {creatingTenant ? 'Creando...' : 'Crear gimnasio y admin'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
               {[
                 { label: 'Gimnasios Totales', val: metrics.totalTenants },
