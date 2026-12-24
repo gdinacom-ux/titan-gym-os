@@ -1601,6 +1601,7 @@ const app = express();
 
       const created = await prisma.$transaction(async (tx) => {
         const tenantId = `tnt-${crypto.randomUUID().slice(0, 8)}`;
+        const tenantId = `tnt-${crypto.randomUUID().slice(0, 8)}`;
         const tenant = await tx.tenant.create({
           data: {
             id: tenantId,
@@ -1618,6 +1619,9 @@ const app = express();
             } as Prisma.InputJsonValue,
             typography: JSON.stringify({ display: 'Inter', body: 'Inter' }),
             timezone: 'America/Guayaquil',
+            currency: 'USD',
+            language: 'es',
+            config: {} as Prisma.InputJsonValue,
             plan: data.plan,
             status: data.status,
             trialEndsAt,
