@@ -88,9 +88,11 @@ export const LandingPage: React.FC = () => {
             <a href="#planes" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Planes
             </a>
-            <Link to={allowPublicOnboarding ? '/onboarding' : '/login'} className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              Crear Gimnasio
-            </Link>
+            {allowPublicOnboarding && (
+              <Link to="/onboarding" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+                Crear Gimnasio
+              </Link>
+            )}
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -126,13 +128,15 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-4">
-                <Link
+                {allowPublicOnboarding && (
+                  <Link
                   to={allowPublicOnboarding ? '/onboarding' : '/login'}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-3.5 min-h-[48px] text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
                 >
                   <span>Iniciar prueba de 14 días</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
+                )}
                 <Link
                   to="/login"
                   className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 min-h-[48px] text-sm font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
