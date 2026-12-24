@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { BarChart3, Building2, CreditCard, KeyRound, Pencil, Plus, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { AnalyticsOverviewPanel } from '../components/AnalyticsOverviewPanel';
 import { BrandHeader } from '../components/BrandHeader';
@@ -29,6 +29,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [tenantMaxAth, setTenantMaxAth] = useState(200);
   const [confirmDeleteTenantId, setConfirmDeleteTenantId] = useState<string | null>(null);
   const [showCreateTenant, setShowCreateTenant] = useState(false);
+  const editTenantFormRef = useRef<HTMLFormElement | null>(null);
   const [creatingTenant, setCreatingTenant] = useState(false);
   const [newGymName, setNewGymName] = useState('');
   const [newGymSlug, setNewGymSlug] = useState('');
