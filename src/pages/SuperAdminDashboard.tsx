@@ -506,7 +506,7 @@ export const SuperAdminDashboard: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs text-zinc-400 mb-1">D?as de prueba</label>
+                      <label className="block text-xs text-zinc-400 mb-1">Días de prueba</label>
                       <input
                         type="number"
                         min={1}
@@ -517,7 +517,7 @@ export const SuperAdminDashboard: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-zinc-400 mb-1">M?ximo de atletas</label>
+                      <label className="block text-xs text-zinc-400 mb-1">Máximo de atletas</label>
                       <input
                         type="number"
                         min={1}
@@ -662,7 +662,7 @@ export const SuperAdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-zinc-400 mb-1">M?ximo de atletas</label>
+                    <label className="block text-xs text-zinc-400 mb-1">Máximo de atletas</label>
                     <input
                       type="number"
                       min={1}
