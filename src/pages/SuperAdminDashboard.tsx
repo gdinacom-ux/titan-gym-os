@@ -415,9 +415,9 @@ export const SuperAdminDashboard: React.FC = () => {
             {showCreateTenant && (
               <form
                 onSubmit={(e) => void handleCreateTenant(e)}
-                className="rounded-2xl border border-amber-500/30 bg-[#12141A] p-5 space-y-4"
+                className="mb-6 rounded-xl border border-amber-500/30 bg-zinc-950/90 p-5 space-y-5"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <h3 className="text-sm font-semibold text-white">Registrar nuevo gimnasio</h3>
                     <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
@@ -426,205 +426,188 @@ export const SuperAdminDashboard: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowCreateTenant(false)}
-                    className="text-xs text-zinc-400 hover:text-white"
+                    onClick={() => {
+                      setShowCreateTenant(false);
+                      setCreateStep(1);
+                    }}
+                    className="shrink-0 text-xs text-zinc-400 hover:text-white"
                   >
                     Cancelar
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Nombre del gimnasio</span>
-                    <input
-                      required
-                      value={newGymName}
-                      onChange={(e) => setNewGymName(e.target.value)}
-                      placeholder="Ej. Iron House Quito"
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Slug (opcional)</span>
-                    <input
-                      value={newGymSlug}
-                      onChange={(e) => setNewGymSlug(e.target.value.toLowerCase())}
-                      placeholder="iron-house-quito"
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Estado inicial</span>
-                    <select
-                      value={newGymStatus}
-                      onChange={(e) => setNewGymStatus(e.target.value as TenantStatus)}
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  {[
+                    { n: 1 as const, label: '1. Gimnasio y prueba' },
+                    { n: 2 as const, label: '2. Cuenta admin' },
+                    { n: 3 as const, label: '3. Revisi?n y alta' },
+                  ].map((item) => (
+                    <button
+                      key={item.n}
+                      type="button"
+                      onClick={() => setCreateStep(item.n)}
+                      className={`rounded-lg border px-3 py-2 text-left transition ${
+                        createStep === item.n
+                          ? 'border-amber-400 bg-amber-500/15 text-amber-200 font-medium'
+                          : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200'
+                      }`}
                     >
-                      <option value="trial">Trial (prueba)</option>
-                      <option value="active">Activo</option>
-                      <option value="suspended">Suspendido</option>
-                    </select>
-                  </label>
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Plan</span>
-                    <select
-                      value={newGymPlan}
-                      onChange={(e) => setNewGymPlan(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
+                {createStep === 1 && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Nombre del gimnasio</label>
+                      <input
+                        required
+                        value={newGymName}
+                        onChange={(e) => setNewGymName(e.target.value)}
+                        placeholder="Ej. Iron House Quito"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Slug (opcional)</label>
+                      <input
+                        value={newGymSlug}
+                        onChange={(e) => setNewGymSlug(e.target.value)}
+                        placeholder="iron-house-quito"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Estado inicial</label>
+                      <select
+                        value={newGymStatus}
+                        onChange={(e) => setNewGymStatus(e.target.value as 'trial' | 'active' | 'suspended')}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      >
+                        <option value="trial">Trial (prueba)</option>
+                        <option value="active">Activo</option>
+                        <option value="suspended">Suspendido</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Plan</label>
+                      <select
+                        value={newGymPlan}
+                        onChange={(e) => setNewGymPlan(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      >
+                        {plans.map((p) => (
+                          <option key={p.id} value={p.code}>
+                            {p.name} (${p.priceUsd})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">D?as de prueba</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={newGymTrialDays}
+                        onChange={(e) => setNewGymTrialDays(Number(e.target.value))}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">M?ximo de atletas</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={newGymMaxAth}
+                        onChange={(e) => setNewGymMaxAth(Number(e.target.value))}
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {createStep === 2 && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Nombre del admin</label>
+                      <input
+                        required
+                        value={newAdminName}
+                        onChange={(e) => setNewAdminName(e.target.value)}
+                        placeholder="Ej. Carlos P?rez"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Correo del admin</label>
+                      <input
+                        required
+                        type="email"
+                        value={newAdminEmail}
+                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        placeholder="admin@gimnasio.com"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Contrase?a inicial (m?n. 8)</label>
+                      <input
+                        required
+                        type="password"
+                        minLength={8}
+                        value={newAdminPassword}
+                        onChange={(e) => setNewAdminPassword(e.target.value)}
+                        placeholder="********"
+                        className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {createStep === 3 && (
+                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-4 text-xs text-zinc-300 space-y-2">
+                    <div className="font-semibold text-white">Resumen antes de crear</div>
+                    <div>Gimnasio: <span className="text-amber-300">{newGymName || '?'}</span> ({newGymSlug || 'auto'})</div>
+                    <div>Estado / Plan: <span className="text-white">{newGymStatus}</span> ? <span className="text-white">{newGymPlan}</span> ? <span className="text-white">{newGymTrialDays} d?as</span> ? M?x. <span className="text-white">{newGymMaxAth}</span> atletas</div>
+                    <div>Administrador: <span className="text-white">{newAdminName || '?'}</span> ({newAdminEmail || '?'})</div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  {createStep > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setCreateStep((prev) => (prev - 1) as 1 | 2 | 3)}
+                      className="rounded-lg border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
                     >
-                      {plans.map((pl) => (
-                        <option key={pl.id} value={pl.code}>
-                          {pl.name} (${pl.priceUsd})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Días de prueba</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={newGymTrialDays}
-                      onChange={(e) => setNewGymTrialDays(Number(e.target.value))}
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Máximo de atletas</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={10000}
-                      value={newGymMaxAth}
-                      onChange={(e) => setNewGymMaxAth(Number(e.target.value))}
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                </div>
+                      Atr?s
+                    </button>
+                  ) : (
+                    <span />
+                  )}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Nombre del admin</span>
-                    <input
-                      required
-                      value={newGymAdminName}
-                      onChange={(e) => setNewGymAdminName(e.target.value)}
-                      placeholder="Ej. Carlos Pérez"
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Correo del admin</span>
-                    <input
-                      required
-                      type="email"
-                      value={newGymAdminEmail}
-                      onChange={(e) => setNewGymAdminEmail(e.target.value)}
-                      placeholder="admin@gimnasio.com"
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                  <label className="space-y-1 text-xs text-zinc-300">
-                    <span>Contraseña inicial (mín. 8)</span>
-                    <input
-                      required
-                      type="password"
-                      minLength={8}
-                      value={newGymAdminPassword}
-                      onChange={(e) => setNewGymAdminPassword(e.target.value)}
-                      placeholder="********"
-                      className="w-full min-h-[38px] rounded-lg border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={creatingTenant}
-                    className="rounded-xl bg-amber-500 px-5 min-h-[40px] text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
-                  >
-                    {creatingTenant ? 'Creando...' : 'Crear gimnasio y admin'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-              {[
-                { label: 'Gimnasios Totales', val: metrics.totalTenants },
-                { label: 'Gimnasios Activos', val: metrics.activeTenants },
-                { label: 'En Prueba (14d)', val: metrics.trialTenants },
-                { label: 'Atletas en Plataforma', val: metrics.totalAthletesCount },
-                { label: 'MRR Estimado (USD)', val: `$${metrics.estimatedMrrUsd}` },
-              ].map((k) => (
-                <div key={k.label} className="rounded-2xl border border-white/10 bg-[#12141A] p-5 space-y-1">
-                  <p className="text-xs text-zinc-400">{k.label}</p>
-                  <p className="font-mono-tabular text-2xl font-bold text-white">{k.val}</p>
-                </div>
-              ))}
-            </div>
-
-            {editingTenant && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleUpdateTenant(editingTenant.id, {
-                    brandName: tenantBrand,
-                    customDomain: tenantDomain,
-                    maxAthletes: Number(tenantMaxAth),
-                  });
-                }}
-                className="rounded-2xl border border-amber-500/30 bg-[#12141A] p-5 space-y-4"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-white">Editar gimnasio: {editingTenant.brandName}</h3>
-                  <button type="button" onClick={() => setEditingTenant(null)} className="text-zinc-400 hover:text-white">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">Nombre comercial</label>
-                    <input
-                      required
-                      value={tenantBrand}
-                      onChange={(e) => setTenantBrand(e.target.value)}
-                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">Dominio propio</label>
-                    <input
-                      value={tenantDomain}
-                      onChange={(e) => setTenantDomain(e.target.value)}
-                      placeholder="app.gimnasio.com"
-                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">Cupo máximo atletas</label>
-                    <input
-                      type="number"
-                      min={10}
-                      max={10000}
-                      value={tenantMaxAth}
-                      onChange={(e) => setTenantMaxAth(Number(e.target.value))}
-                      className="w-full min-h-[42px] rounded-xl border border-white/10 bg-black/40 px-3 font-mono-tabular text-sm text-white"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setEditingTenant(null)} className="min-h-[40px] px-4 rounded-xl border border-white/10 text-xs text-zinc-300">
-                    Cancelar
-                  </button>
-                  <button type="submit" className="min-h-[40px] px-4 rounded-xl bg-amber-500 text-zinc-950 font-semibold text-xs">
-                    Guardar cambios
-                  </button>
+                  {createStep < 3 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (createStep === 1 && newGymName.trim().length < 2) return;
+                        setCreateStep((prev) => (prev + 1) as 1 | 2 | 3);
+                      }}
+                      className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                    >
+                      Siguiente
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={creatingGym}
+                      className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
+                    >
+                      {creatingGym ? 'Creando...' : 'Crear gimnasio y admin'}
+                    </button>
+                  )}
                 </div>
               </form>
             )}
