@@ -1616,10 +1616,7 @@ const app = express();
               surface: '#12141A',
               text: '#F4F4F5',
             } as Prisma.InputJsonValue,
-            typography: {
-              display: 'Inter',
-              body: 'Inter',
-            } as Prisma.InputJsonValue,
+            typography: JSON.stringify({ display: 'Inter', body: 'Inter' }),
             timezone: 'America/Guayaquil',
             plan: data.plan,
             status: data.status,
