@@ -1601,7 +1601,6 @@ const app = express();
 
       const created = await prisma.$transaction(async (tx) => {
         const tenantId = `tnt-${crypto.randomUUID().slice(0, 8)}`;
-        const tenantId = `tnt-${crypto.randomUUID().slice(0, 8)}`;
         const tenant = await tx.tenant.create({
           data: {
             id: tenantId,
