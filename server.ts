@@ -1600,10 +1600,27 @@ const app = express();
       const passwordHash = hashPassword(data.adminPassword, salt);
 
       const created = await prisma.$transaction(async (tx) => {
+        const tenantId = `tnt-${crypto.randomUUID().slice(0, 8)}`;
         const tenant = await tx.tenant.create({
           data: {
+            id: tenantId,
             slug,
             brandName: data.brandName || data.name,
+            shortName: (data.brandName || data.name).slice(0, 24),
+            logoUrl: '/icon.svg',
+            faviconUrl: '/icon.svg',
+            palette: {
+              primary: '#F59E0B',
+              accent: '#EAB308',
+              background: '#0A0B0E',
+              surface: '#12141A',
+              text: '#F4F4F5',
+            } as Prisma.InputJsonValue,
+            typography: {
+              display: 'Inter',
+              body: 'Inter',
+            } as Prisma.InputJsonValue,
+            timezone: 'America/Guayaquil',
             plan: data.plan,
             status: data.status,
             trialEndsAt,
