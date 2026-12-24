@@ -572,6 +572,7 @@ export const SuperAdminDashboard: React.FC = () => {
                     <div>Gimnasio: <span className="text-amber-300">{newGymName || '?'}</span> ({newGymSlug || 'auto'})</div>
                     <div>Estado / Plan: <span className="text-white">{newGymStatus}</span> ? <span className="text-white">{newGymPlan}</span> ? <span className="text-white">{newGymTrialDays} d?as</span> ? M?x. <span className="text-white">{newGymMaxAth}</span> atletas</div>
                     <div>Administrador: <span className="text-white">{newGymAdminName || '?'}</span> ({newGymAdminEmail || '?'})</div>
+                    <div className="pt-1 text-[11px] text-zinc-400">Marca (logo, colores y tipograf?a): se configura en el panel del administrador del gimnasio tras el alta.</div>
                   </div>
                 )}
 
