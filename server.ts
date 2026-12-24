@@ -1607,7 +1607,6 @@ const app = express();
             plan: data.plan,
             status: data.status,
             trialEndsAt,
-            maxAthletes: data.maxAthletes,
             customDomain: data.customDomain || null,
           },
         });

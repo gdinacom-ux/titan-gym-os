@@ -28,6 +28,17 @@ export const SuperAdminDashboard: React.FC = () => {
   const [tenantDomain, setTenantDomain] = useState('');
   const [tenantMaxAth, setTenantMaxAth] = useState(200);
   const [confirmDeleteTenantId, setConfirmDeleteTenantId] = useState<string | null>(null);
+  const [showCreateTenant, setShowCreateTenant] = useState(false);
+  const [creatingTenant, setCreatingTenant] = useState(false);
+  const [newGymName, setNewGymName] = useState('');
+  const [newGymSlug, setNewGymSlug] = useState('');
+  const [newGymPlan, setNewGymPlan] = useState('starter');
+  const [newGymStatus, setNewGymStatus] = useState<TenantStatus>('trial');
+  const [newGymTrialDays, setNewGymTrialDays] = useState(14);
+  const [newGymMaxAth, setNewGymMaxAth] = useState(200);
+  const [newGymAdminName, setNewGymAdminName] = useState('');
+  const [newGymAdminEmail, setNewGymAdminEmail] = useState('');
+  const [newGymAdminPassword, setNewGymAdminPassword] = useState('');
 
   // Plan create / edit state
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
@@ -84,6 +95,47 @@ export const SuperAdminDashboard: React.FC = () => {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo eliminar el gimnasio.');
+    }
+  };
+
+  const handleCreateTenant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setCreatingTenant(true);
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        tenant: { slug: string; brandName?: string; name?: string };
+        admin: { email: string };
+        urls: { athleteRegister: string };
+      }>('/api/super-admin/tenants', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newGymName,
+          slug: newGymSlug || undefined,
+          plan: newGymPlan,
+          status: newGymStatus,
+          trialDays: Number(newGymTrialDays) || 14,
+          maxAthletes: Number(newGymMaxAth) || 200,
+          adminName: newGymAdminName,
+          adminEmail: newGymAdminEmail,
+          adminPassword: newGymAdminPassword,
+        }),
+      });
+      const gymLabel = res.tenant.brandName || res.tenant.name || res.tenant.slug;
+      setNotice(`Gimnasio "${gymLabel}" creado (${res.tenant.slug}). Admin: ${res.admin.email} · QR: ${res.urls.athleteRegister}`);
+      setShowCreateTenant(false);
+      setNewGymName('');
+      setNewGymSlug('');
+      setNewGymAdminName('');
+      setNewGymAdminEmail('');
+      setNewGymAdminPassword('');
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.message || 'No se pudo crear el gimnasio.');
+    } finally {
+      setCreatingTenant(false);
     }
   };
 
