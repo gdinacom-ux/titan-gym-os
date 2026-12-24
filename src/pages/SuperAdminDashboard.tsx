@@ -616,7 +616,82 @@ export const SuperAdminDashboard: React.FC = () => {
 
             <div className="rounded-2xl border border-white/10 bg-[#12141A] overflow-hidden">
               <div className="p-4 border-b border-white/10 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-white">Tenants registrados en TITAN GYM OS</h2>
+                <h2 className="text-sm font-bold text-white">
+            {editingTenant && (
+              <form
+                ref={editTenantFormRef}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleUpdateTenant(editingTenant.id, {
+                    brandName: tenantBrand.trim() || editingTenant.brandName,
+                    customDomain: tenantDomain.trim() || undefined,
+                    maxAthletes: Number(tenantMaxAth) || 200,
+                  });
+                }}
+                className="mb-4 rounded-2xl border border-amber-500/30 bg-zinc-950/90 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-bold text-white">
+                    Editar gimnasio: <span className="text-amber-400">{editingTenant.brandName}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTenant(null)}
+                    className="text-xs text-zinc-400 hover:text-white"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Nombre comercial</label>
+                    <input
+                      value={tenantBrand}
+                      onChange={(e) => setTenantBrand(e.target.value)}
+                      className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Dominio personalizado (opcional)</label>
+                    <input
+                      value={tenantDomain}
+                      onChange={(e) => setTenantDomain(e.target.value)}
+                      placeholder="gym.midominio.com"
+                      className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">M?ximo de atletas</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={tenantMaxAth}
+                      onChange={(e) => setTenantMaxAth(Number(e.target.value) || 200)}
+                      className="w-full min-h-[40px] rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-white"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingTenant(null)}
+                    className="min-h-[36px] px-3 rounded-xl border border-white/10 text-xs text-zinc-300 hover:bg-white/5"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingTenantId === editingTenant.id}
+                    className="min-h-[36px] px-4 rounded-xl bg-amber-500 text-xs font-semibold text-black hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    {savingTenantId === editingTenant.id ? 'Guardando...' : 'Guardar cambios'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            Tenants registrados en TITAN GYM OS</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -727,6 +802,8 @@ export const SuperAdminDashboard: React.FC = () => {
                                 setTenantBrand(t.brandName);
                                 setTenantDomain((t as { customDomain?: string }).customDomain || '');
                                 setTenantMaxAth((t as { maxAthletes?: number }).maxAthletes || 200);
+                                setShowCreateTenant(false);
+                                setTimeout(() => editTenantFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
                               }}
                               className="min-h-[34px] px-2.5 rounded-lg border border-white/10 text-xs text-zinc-300 hover:text-white hover:bg-white/5 inline-flex items-center gap-1"
                             >
