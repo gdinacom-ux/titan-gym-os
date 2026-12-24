@@ -76,6 +76,8 @@ export const AthleteApp: React.FC = () => {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
   const [checkedInToday, setCheckedInToday] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
 
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
@@ -613,6 +615,36 @@ export const AthleteApp: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    const syncExistingPush = async () => {
+      if (!user?.id || !isPushSupported()) return;
+      if (Notification.permission !== 'granted') {
+        if (!cancelled) setPushEnabled(false);
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          if (!cancelled) setPushEnabled(false);
+          return;
+        }
+        await apiFetch('/api/push/subscribe', {
+          method: 'POST',
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (!cancelled) setPushEnabled(true);
+      } catch {
+        // Silencioso al montar: no interrumpir la sesión si falla el sync
+      }
+    };
+    void syncExistingPush();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiFetch, user?.id]);
+
   const handleEnablePush = async () => {
     if (!('Notification' in window)) {
       setStatusNotice('Este navegador no soporta notificaciones Web Push.');
@@ -644,6 +676,7 @@ export const AthleteApp: React.FC = () => {
         method: 'POST',
         body: JSON.stringify(sub.toJSON()),
       });
+      setPushEnabled(true);
       setStatusNotice('Notificaciones push habilitadas y dispositivo registrado.');
     } catch (err: any) {
       setStatusNotice(err?.message || 'No se pudo registrar el dispositivo para notificaciones push.');
@@ -1635,11 +1668,19 @@ export const AthleteApp: React.FC = () => {
               <PWAInstallButton />
               <button
                 type="button"
-                onClick={() => void handleEnablePush()}
-                className="w-full min-h-[48px] rounded-xl border border-white/10 bg-white/5 text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-white/10"
+                disabled={pushEnabled || enablingPush}
+                onClick={async () => {
+                  setEnablingPush(true);
+                  try {
+                    await handleEnablePush();
+                  } finally {
+                    setEnablingPush(false);
+                  }
+                }}
+                className="w-full min-h-[48px] rounded-xl border border-white/10 bg-white/5 text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-white/10 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Bell className="w-4 h-4" />
-                <span>Activar notificaciones push</span>
+                <span>{pushEnabled ? 'Notificaciones activadas' : enablingPush ? 'Activando...' : 'Activar notificaciones push'}</span>
               </button>
               <button
                 type="button"
