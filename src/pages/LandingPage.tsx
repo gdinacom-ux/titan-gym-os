@@ -54,6 +54,7 @@ const FALLBACK_PLANS: SubscriptionPlan[] = [
 ];
 
 export const LandingPage: React.FC = () => {
+  const allowPublicOnboarding = import.meta.env.VITE_ALLOW_PUBLIC_ONBOARDING === 'true';
   const [plans, setPlans] = useState<SubscriptionPlan[]>(FALLBACK_PLANS);
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export const LandingPage: React.FC = () => {
             <a href="#planes" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Planes
             </a>
-            <Link to="/onboarding" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <Link to={allowPublicOnboarding ? '/onboarding' : '/login'} className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Crear Gimnasio
             </Link>
           </nav>
@@ -126,7 +127,7 @@ export const LandingPage: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-4">
                 <Link
-                  to="/onboarding"
+                  to={allowPublicOnboarding ? '/onboarding' : '/login'}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-6 py-3.5 min-h-[48px] text-sm font-semibold text-zinc-950 hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
                 >
                   <span>Iniciar prueba de 14 días</span>
@@ -329,7 +330,7 @@ export const LandingPage: React.FC = () => {
                   </ul>
                 </div>
                 <Link
-                  to="/onboarding"
+                  to={allowPublicOnboarding ? '/onboarding' : '/login'}
                   className={`w-full min-h-[48px] rounded-xl flex items-center justify-center text-sm font-semibold transition-colors ${
                     p.highlight
                       ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
@@ -349,7 +350,9 @@ export const LandingPage: React.FC = () => {
           <span>TITAN GYM OS · Plataforma Multi-Tenant White-Label</span>
           <div className="flex items-center gap-6">
             <Link to="/login" className="hover:text-zinc-300">Acceso</Link>
-            <Link to="/onboarding" className="hover:text-zinc-300">Alta de Gimnasio</Link>
+            {allowPublicOnboarding && (
+              <Link to="/onboarding" className="hover:text-zinc-300">Alta de Gimnasio</Link>
+            )}
           </div>
         </div>
       </footer>
