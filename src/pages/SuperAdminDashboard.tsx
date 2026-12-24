@@ -35,6 +35,7 @@ export const SuperAdminDashboard: React.FC = () => {
   const [newGymPlan, setNewGymPlan] = useState('starter');
   const [newGymStatus, setNewGymStatus] = useState<TenantStatus>('trial');
   const [newGymTrialDays, setNewGymTrialDays] = useState(14);
+  const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
   const [newGymMaxAth, setNewGymMaxAth] = useState(200);
   const [newGymAdminName, setNewGymAdminName] = useState('');
   const [newGymAdminEmail, setNewGymAdminEmail] = useState('');
@@ -417,7 +418,12 @@ export const SuperAdminDashboard: React.FC = () => {
                 className="rounded-2xl border border-amber-500/30 bg-[#12141A] p-5 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white">Registrar nuevo gimnasio</h3>
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-sm font-semibold text-white">Registrar nuevo gimnasio</h3>
+                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                      Paso {createStep} de 3
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowCreateTenant(false)}
