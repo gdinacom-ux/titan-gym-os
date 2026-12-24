@@ -534,8 +534,8 @@ export const SuperAdminDashboard: React.FC = () => {
                       <label className="block text-xs text-zinc-400 mb-1">Nombre del admin</label>
                       <input
                         required
-                        value={newAdminName}
-                        onChange={(e) => setNewAdminName(e.target.value)}
+                        value={newGymAdminName}
+                        onChange={(e) => setNewGymAdminName(e.target.value)}
                         placeholder="Ej. Carlos P?rez"
                         className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
                       />
@@ -545,8 +545,8 @@ export const SuperAdminDashboard: React.FC = () => {
                       <input
                         required
                         type="email"
-                        value={newAdminEmail}
-                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        value={newGymAdminEmail}
+                        onChange={(e) => setNewGymAdminEmail(e.target.value)}
                         placeholder="admin@gimnasio.com"
                         className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
                       />
@@ -557,8 +557,8 @@ export const SuperAdminDashboard: React.FC = () => {
                         required
                         type="password"
                         minLength={8}
-                        value={newAdminPassword}
-                        onChange={(e) => setNewAdminPassword(e.target.value)}
+                        value={newGymAdminPassword}
+                        onChange={(e) => setNewGymAdminPassword(e.target.value)}
                         placeholder="********"
                         className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white"
                       />
@@ -571,7 +571,7 @@ export const SuperAdminDashboard: React.FC = () => {
                     <div className="font-semibold text-white">Resumen antes de crear</div>
                     <div>Gimnasio: <span className="text-amber-300">{newGymName || '?'}</span> ({newGymSlug || 'auto'})</div>
                     <div>Estado / Plan: <span className="text-white">{newGymStatus}</span> ? <span className="text-white">{newGymPlan}</span> ? <span className="text-white">{newGymTrialDays} d?as</span> ? M?x. <span className="text-white">{newGymMaxAth}</span> atletas</div>
-                    <div>Administrador: <span className="text-white">{newAdminName || '?'}</span> ({newAdminEmail || '?'})</div>
+                    <div>Administrador: <span className="text-white">{newGymAdminName || '?'}</span> ({newGymAdminEmail || '?'})</div>
                   </div>
                 )}
 
@@ -602,10 +602,10 @@ export const SuperAdminDashboard: React.FC = () => {
                   ) : (
                     <button
                       type="submit"
-                      disabled={creatingGym}
+                      disabled={Boolean(savingTenantId)}
                       className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
                     >
-                      {creatingGym ? 'Creando...' : 'Crear gimnasio y admin'}
+                      {savingTenantId ? 'Creando...' : 'Crear gimnasio y admin'}
                     </button>
                   )}
                 </div>
