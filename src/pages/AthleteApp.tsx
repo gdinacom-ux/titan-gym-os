@@ -1671,9 +1671,21 @@ export const AthleteApp: React.FC = () => {
                 disabled={pushEnabled || enablingPush}
                 onClick={async () => {
                   setEnablingPush(true);
+                  let timer: ReturnType<typeof setTimeout> | undefined;
                   try {
-                    await handleEnablePush();
+                    await Promise.race([
+                      handleEnablePush(),
+                      new Promise<never>((_, reject) => {
+                        timer = setTimeout(() => reject(new Error('PUSH_TIMEOUT')), 12000);
+                      }),
+                    ]);
+                  } catch (err) {
+                    const msg = String((err as { message?: string })?.message || err || '');
+                    if (msg === 'PUSH_TIMEOUT') {
+                      setStatusNotice('El navegador tardó demasiado en responder al servicio Push. Revisa permisos o prueba en Chrome/Edge.');
+                    }
                   } finally {
+                    if (timer) clearTimeout(timer);
                     setEnablingPush(false);
                   }
                 }}
