@@ -630,7 +630,8 @@ export const AthleteApp: React.FC = () => {
           if (!cancelled) setPushEnabled(false);
           return;
         }
-        if (!cancelled) setPushEnabled(true);
+        const status = await apiFetch<{ subscribed?: boolean }>('/api/push/status?endpoint=' + encodeURIComponent(sub.endpoint));
+        if (!cancelled) setPushEnabled(Boolean(status?.subscribed));
       } catch {
         // Silencioso al montar: no interrumpir la sesión si falla el sync
       }
@@ -807,25 +808,6 @@ export const AthleteApp: React.FC = () => {
                   </span>
                 )}
               </button>
-              {pushEnabled && (
-                <button
-                  type="button"
-                  disabled={enablingPush}
-                  onClick={async () => {
-                    setEnablingPush(true);
-                    try {
-                      await unsubscribeDeviceFromPush(apiFetch);
-                      setPushEnabled(false);
-                      setStatusNotice('Notificaciones push desactivadas en este dispositivo.');
-                    } finally {
-                      setEnablingPush(false);
-                    }
-                  }}
-                  className="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 transition"
-                >
-                  Desactivar push
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1709,6 +1691,26 @@ export const AthleteApp: React.FC = () => {
                 <Bell className="w-4 h-4" />
                 <span>{pushEnabled ? 'Notificaciones activadas' : enablingPush ? 'Activando...' : 'Activar notificaciones push'}</span>
               </button>
+              {pushEnabled && (
+                <button
+                  type="button"
+                  disabled={enablingPush}
+                  onClick={async () => {
+                    setEnablingPush(true);
+                    try {
+                      await unsubscribeDeviceFromPush(apiFetch);
+                      setPushEnabled(false);
+                      setStatusNotice('Notificaciones push desactivadas en este dispositivo.');
+                    } finally {
+                      setEnablingPush(false);
+                    }
+                  }}
+                  className="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 transition"
+                >
+                  Desactivar push
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => void handleGdprExport()}
