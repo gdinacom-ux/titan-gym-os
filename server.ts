@@ -2411,6 +2411,22 @@ const app = express();
   );
 
   app.get(
+    '/api/push/status',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const endpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
+      if (!endpoint) {
+        return res.json({ subscribed: false });
+      }
+      const existing = await prisma.pushSubscription.findFirst({
+        where: { userId: req.currentUser!.id, endpoint },
+        select: { id: true },
+      });
+      res.json({ subscribed: Boolean(existing) });
+    }),
+  );
+
+  app.get(
     '/api/push/vapid-public-key',
     asyncHandler(async (_req: AuthedRequest, res) => {
       res.json({ publicKey: vapidPublicKey, enabled: pushConfigured });
