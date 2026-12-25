@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { InstallAppButton } from '../components/InstallAppButton';
 import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
 import { applyTenantTheme, useTitanStore } from '../store/useTitanStore';
@@ -189,7 +190,7 @@ export const AthleteRegisterPage: React.FC = () => {
               </Link>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <><form onSubmit={handleSubmit} className="space-y-4">
               {!routeSlug && (
                 <div className="space-y-1.5">
                   <label htmlFor="reg-tenant" className="block text-xs font-medium text-zinc-300">
@@ -357,6 +358,11 @@ export const AthleteRegisterPage: React.FC = () => {
                 </Link>
               </p>
             </form>
+          <div className="mt-4 pt-4 border-t border-white/10 flex flex-col items-center gap-2">
+            <InstallAppButton compact={false} />
+            <p className="text-[11px] text-zinc-400 text-center">En iPhone/Safari: Compartir &rarr; Agregar a pantalla de inicio.</p>
+          </div>
+          </>
           )}
         </div>
       </div>

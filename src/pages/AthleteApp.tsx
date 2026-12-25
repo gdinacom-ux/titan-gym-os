@@ -630,10 +630,6 @@ export const AthleteApp: React.FC = () => {
           if (!cancelled) setPushEnabled(false);
           return;
         }
-        await apiFetch('/api/push/subscribe', {
-          method: 'POST',
-          body: JSON.stringify(sub.toJSON()),
-        });
         if (!cancelled) setPushEnabled(true);
       } catch {
         // Silencioso al montar: no interrumpir la sesión si falla el sync
