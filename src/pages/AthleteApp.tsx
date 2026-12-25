@@ -807,6 +807,25 @@ export const AthleteApp: React.FC = () => {
                   </span>
                 )}
               </button>
+              {pushEnabled && (
+                <button
+                  type="button"
+                  disabled={enablingPush}
+                  onClick={async () => {
+                    setEnablingPush(true);
+                    try {
+                      await unsubscribeDeviceFromPush(apiFetch);
+                      setPushEnabled(false);
+                      setStatusNotice('Notificaciones push desactivadas en este dispositivo.');
+                    } finally {
+                      setEnablingPush(false);
+                    }
+                  }}
+                  className="w-full py-2 px-4 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 transition"
+                >
+                  Desactivar push
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
